@@ -1,0 +1,2282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32C3 Device Manager</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+/* ── Reset ─────────────────────────────────────────────── */
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+  background:linear-gradient(135deg,#0077B6 0%,#005F8E 100%);
+  color:#333;height:100vh;overflow:hidden;padding:10px;
+}
+/* ── Layout principal ──────────────────────────────────── */
+.app-container{
+  display:grid;
+  grid-template-columns:300px 300px 1fr;
+  gap:10px;
+  height:calc(100vh - 20px);
+  background:rgba(255,255,255,.97);
+  border-radius:15px;
+  overflow:hidden;
+  box-shadow:0 20px 60px rgba(0,0,0,.3);
+}
+/* ── Panel izquierdo – dispositivos ────────────────────── */
+.devices-panel{
+  background:#fff;border-right:1px solid #e1e5e9;
+  display:flex;flex-direction:column;height:100%;overflow:hidden;
+}
+.devices-header{
+  padding:16px 20px;
+  background:linear-gradient(135deg,#0077B6 0%,#005F8E 100%);
+  color:#fff;
+}
+.devices-header h3{font-size:17px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px;}
+.devices-search{padding:10px 15px;border-bottom:1px solid #e1e5e9;}
+.devices-search input{
+  width:100%;padding:8px 12px;border:2px solid #e2e8f0;border-radius:8px;
+  font-size:13px;outline:none;transition:.2s;
+}
+.devices-search input:focus{border-color:#0077B6;}
+.devices-list-container{flex:1;overflow-y:auto;padding:12px;}
+.device-card{
+  background:#fff;border:2px solid #e1e5e9;border-radius:10px;
+  padding:14px;margin-bottom:10px;cursor:pointer;transition:all .25s;
+}
+.device-card:hover{transform:translateY(-2px);box-shadow:0 5px 15px rgba(0,0,0,.1);border-color:#0077B6;}
+.device-card.selected{
+  background:linear-gradient(135deg,#0077B615 0%,#005F8E15 100%);
+  border-color:#0077B6;box-shadow:0 5px 15px rgba(102,126,234,.2);
+}
+.device-imei{font-weight:600;color:#2d3748;font-size:13px;margin-bottom:5px;
+  display:flex;justify-content:space-between;align-items:center;gap:6px;word-break:break-all;}
+.badge{font-size:11px;padding:3px 8px;border-radius:12px;font-weight:600;white-space:nowrap;flex-shrink:0;}
+.badge-online{background:linear-gradient(135deg,#48bb78,#16A34A);color:#fff;}
+.badge-offline{background:linear-gradient(135deg,#f56565,#DC2626);color:#fff;}
+.device-meta{font-size:11px;color:#718096;margin-top:6px;}
+.device-meta span{display:inline-flex;align-items:center;gap:3px;margin-right:8px;}
+/* ── Panel central – controles ─────────────────────────── */
+.controls-panel{
+  background:#fff;border-right:1px solid #e1e5e9;
+  display:flex;flex-direction:column;height:100%;overflow-y:auto;padding:16px;gap:14px;
+}
+.section-title{
+  font-size:14px;font-weight:700;color:#2d3748;
+  display:flex;align-items:center;gap:8px;margin-bottom:10px;
+}
+.ctrl-box{background:#f7fafc;border:2px solid #e2e8f0;border-radius:12px;padding:16px;}
+.ctrl-label{display:block;font-size:11px;font-weight:700;color:#4a5568;
+  margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px;}
+.ctrl-input{
+  width:100%;padding:9px 12px;border:2px solid #e2e8f0;border-radius:8px;
+  font-size:13px;color:#2d3748;background:#fff;transition:.2s;margin-bottom:10px;
+}
+.ctrl-input:focus{outline:none;border-color:#0077B6;box-shadow:0 0 0 3px rgba(102,126,234,.1);}
+.quick-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px;}
+.qbtn{
+  padding:8px 4px;background:#fff;border:2px solid #e2e8f0;border-radius:7px;
+  color:#4a5568;font-size:11px;font-weight:700;cursor:pointer;transition:.2s;
+}
+.qbtn:hover{background:#0077B6;border-color:#0077B6;color:#fff;transform:translateY(-1px);}
+/* Botones principales */
+.btn{
+  width:100%;padding:11px;border:none;border-radius:9px;font-size:13px;
+  font-weight:700;cursor:pointer;transition:.25s;display:flex;align-items:center;
+  justify-content:center;gap:7px;
+}
+.btn-primary{background:linear-gradient(135deg,#0077B6,#005F8E);color:#fff;}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(102,126,234,.4);}
+.btn-success{background:linear-gradient(135deg,#48bb78,#16A34A);color:#fff;}
+.btn-success:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(72,187,120,.4);}
+.btn-danger{background:linear-gradient(135deg,#f56565,#DC2626);color:#fff;}
+.btn-danger:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(245,101,101,.4);}
+.btn-sm{padding:6px 12px;font-size:12px;width:auto;border-radius:7px;}
+/* Serial port */
+.serial-status{
+  display:flex;align-items:center;gap:8px;padding:8px 12px;
+  background:#f7fafc;border:2px solid #e2e8f0;border-radius:8px;
+  font-size:12px;font-weight:600;color:#4a5568;margin-bottom:10px;
+}
+.serial-dot{width:10px;height:10px;border-radius:50%;background:#f56565;}
+.serial-dot.connected{background:#48bb78;}
+.serial-warn{
+  background:#fffbeb;border:1px solid #f6e05e;border-radius:8px;
+  padding:8px 12px;font-size:11px;color:#744210;margin-bottom:10px;line-height:1.5;
+}
+/* ── Panel derecho – contenido ─────────────────────────── */
+.content-panel{
+  background:#fff;display:flex;flex-direction:column;height:100%;overflow:hidden;
+}
+.content-header{
+  padding:16px 24px;border-bottom:1px solid #e1e5e9;
+  display:flex;justify-content:space-between;align-items:center;flex-shrink:0;
+}
+.device-title{font-size:20px;font-weight:700;color:#2d3748;}
+.device-subtitle{font-size:13px;color:#718096;margin-top:3px;}
+.tab-bar{display:flex;gap:4px;background:#f7fafc;padding:4px;border-radius:10px;flex-wrap:wrap;}
+.tab-btn{
+  padding:8px 14px;background:transparent;border:none;border-radius:7px;
+  color:#718096;font-size:12px;font-weight:700;cursor:pointer;transition:.2s;
+  display:flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.tab-btn.active{background:#fff;color:#0077B6;box-shadow:0 2px 8px rgba(0,0,0,.1);}
+.tab-btn:hover:not(.active){color:#4a5568;}
+.tab-content{flex:1;overflow-y:auto;padding:24px;}
+.tab-pane{display:none;}
+.tab-pane.active{display:block;}
+/* ── Cards de estadísticas ─────────────────────────────── */
+.overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px;}
+.stat-card{
+  background:#fff;border:2px solid #e2e8f0;border-radius:12px;padding:18px;transition:.25s;
+}
+.stat-card:hover{transform:translateY(-3px);box-shadow:0 8px 24px rgba(0,0,0,.1);border-color:#0077B6;}
+.stat-icon{width:46px;height:46px;border-radius:11px;display:flex;align-items:center;
+  justify-content:center;font-size:22px;margin-bottom:12px;}
+.icon-battery{background:#FEF9C322;color:#B45309;}
+.icon-temp{background:#FEE2E222;color:#DC2626;}
+.icon-light{background:#FED7AA22;color:#D97706;}
+.icon-humidity{background:#DBEAFE22;color:#2563EB;}
+.icon-co2{background:#D1FAE522;color:#16A34A;}
+.icon-flag{background:#EDE9FE22;color:#7C3AED;}
+.icon-motion{background:#EDE9FE22;color:#6D28D9;}
+.stat-value{font-size:26px;font-weight:700;color:#2d3748;margin:8px 0 4px;}
+.stat-label{font-size:11px;color:#718096;text-transform:uppercase;letter-spacing:.8px;font-weight:600;}
+/* ── Contenedores de gráficos ──────────────────────────── */
+.chart-box{
+  background:#fff;border:2px solid #e2e8f0;border-radius:14px;
+  padding:20px;margin-bottom:22px;transition:.25s;
+}
+.chart-box:hover{box-shadow:0 8px 28px rgba(0,0,0,.08);border-color:#cbd5e0;}
+.chart-title{font-size:15px;font-weight:600;color:#2d3748;margin-bottom:16px;
+  display:flex;align-items:center;gap:8px;}
+.loading{text-align:center;padding:50px;color:#a0aec0;font-size:13px;}
+.no-data{text-align:center;padding:50px;color:#cbd5e0;font-size:13px;font-style:italic;}
+.spinner{border:4px solid #f3f3f3;border-top:4px solid #0077B6;border-radius:50%;
+  width:36px;height:36px;animation:spin 1s linear infinite;margin:0 auto 12px;}
+@keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+/* ── Pestaña de configuración ──────────────────────────── */
+.config-layout{display:flex;gap:0;height:100%;flex-direction:column;}
+.config-subtabs{display:flex;gap:4px;background:#f7fafc;padding:4px;border-radius:10px;
+  flex-wrap:wrap;margin-bottom:8px;flex-shrink:0;}
+.config-subtab{
+  padding:7px 14px;background:transparent;border:none;border-radius:7px;
+  color:#718096;font-size:12px;font-weight:700;cursor:pointer;transition:.2s;white-space:nowrap;
+}
+.config-subtab.active{background:#fff;color:#0077B6;box-shadow:0 2px 8px rgba(0,0,0,.1);}
+.config-subtab:hover:not(.active){color:#4a5568;}
+/* pane-config usa flex-column para split config+terminal */
+#pane-config.active{display:flex;flex-direction:column;height:calc(100vh - 160px);}
+.config-panes-wrapper{flex:1;overflow-y:auto;min-height:0;}
+.config-pane{display:none;}
+.config-pane.active{display:block;}
+/* Terminal fija en la parte inferior de Configuración */
+.config-terminal-panel{
+  flex-shrink:0;border-top:2px solid #e2e8f0;
+  padding-top:8px;background:#fff;
+}
+.config-terminal-title{
+  display:flex;align-items:center;font-size:12px;font-weight:700;
+  color:#4a5568;margin-bottom:6px;
+}
+/* Terminal serial */
+.terminal{
+  background:#1e1e1e;color:#d4d4d4;font-family:'Consolas','Courier New',monospace;
+  font-size:12px;border-radius:8px;padding:10px;
+  overflow-y:auto;white-space:pre-wrap;word-break:break-word;
+}
+.config-terminal-output{height:160px;}
+.terminal-bar{display:flex;gap:6px;margin-top:6px;}
+.terminal-input{
+  flex:1;padding:7px 10px;border:2px solid #e2e8f0;border-radius:7px;
+  font-family:'Consolas',monospace;font-size:12px;outline:none;
+}
+.terminal-input:focus{border-color:#0077B6;}
+/* Secciones de configuración */
+.cfg-section{
+  background:#f7fafc;border:1px solid #e2e8f0;border-radius:10px;
+  padding:14px;margin-bottom:14px;
+}
+.cfg-section-title{
+  font-size:12px;font-weight:700;color:#0077B6;text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:12px;display:flex;align-items:center;gap:6px;
+}
+.cfg-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;}
+.cfg-row label{font-size:12px;color:#4a5568;font-weight:600;min-width:120px;}
+.cfg-input{
+  padding:6px 10px;border:2px solid #e2e8f0;border-radius:6px;font-size:12px;
+  outline:none;min-width:120px;transition:.2s;
+}
+.cfg-input:focus{border-color:#0077B6;}
+.cfg-select{padding:6px 10px;border:2px solid #e2e8f0;border-radius:6px;font-size:12px;
+  outline:none;min-width:120px;background:#fff;cursor:pointer;}
+.cmd-btn{
+  padding:6px 14px;border:none;border-radius:6px;font-size:12px;font-weight:700;
+  cursor:pointer;transition:.2s;white-space:nowrap;
+}
+.cmd-btn-primary{background:linear-gradient(135deg,#0077B6,#005F8E);color:#fff;}
+.cmd-btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(102,126,234,.4);}
+.cmd-btn-read{background:#ebf8ff;border:1px solid #bee3f8;color:#2b6cb0;}
+.cmd-btn-read:hover{background:#bee3f8;}
+.cmd-btn-danger{background:#fff5f5;border:1px solid #fed7d7;color:#c53030;}
+.cmd-btn-danger:hover{background:#fed7d7;}
+.cmd-btn-warn{background:#fffbeb;border:1px solid #fbd38d;color:#c05621;}
+.cmd-btn-warn:hover{background:#fbd38d;}
+/* Estadísticas */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;}
+.stats-card{background:#fff;border:2px solid #e2e8f0;border-radius:12px;padding:18px;}
+.stats-card h4{font-size:13px;font-weight:700;color:#2d3748;margin-bottom:12px;
+  display:flex;align-items:center;gap:6px;}
+.stats-row{display:flex;justify-content:space-between;padding:4px 0;
+  border-bottom:1px solid #f7fafc;font-size:12px;}
+.stats-key{color:#718096;font-weight:600;}
+.stats-val{color:#2d3748;font-weight:700;}
+/* flag chips */
+.flag-chip{display:inline-block;background:#e9d8fd;color:#553c9a;
+  padding:3px 9px;border-radius:12px;font-size:11px;font-weight:600;margin:2px;}
+/* Scrollbar */
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:#f1f1f1;border-radius:3px;}
+::-webkit-scrollbar-thumb{background:linear-gradient(135deg,#0077B6,#005F8E);border-radius:3px;}
+/* Responsive */
+@media(max-width:1200px){.app-container{grid-template-columns:260px 260px 1fr;}}
+
+/* ── SVG Icon styles (DataPrime v2) ── */
+.tab-btn { display:flex; align-items:center; gap:6px; }
+.config-subtab { display:flex; align-items:center; gap:6px; }
+.cfg-section-title { display:flex; align-items:center; gap:8px; }
+.chart-title svg { flex-shrink:0; }
+.stat-icon svg { width:22px; height:22px; }
+.btn svg, .cmd-btn svg { flex-shrink:0; }
+</style>
+  <!-- Mapbox GL JS (loaded lazily when Map tab is opened) -->
+  <link id="mapbox-css" rel="stylesheet" href="" data-src="https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.css" disabled>
+</head>
+<body>
+<div class="app-container">
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     COLUMNA IZQUIERDA – DISPOSITIVOS
+═══════════════════════════════════════════════════════════════════ -->
+<div class="devices-panel">
+  <div class="devices-header">
+    <h3 style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span>Dispositivos</span>
+        <button onclick="goHome()"
+          style="font-size:11px;padding:3px 10px;border:1.5px solid rgba(255,255,255,.45);
+          border-radius:7px;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;
+          font-weight:600;transition:background .2s"
+          onmouseover="this.style.background='rgba(255,255,255,.3)'"
+          onmouseout="this.style.background='rgba(255,255,255,.15)'">
+          ← Dashboard
+        </button>
+      </h3>
+  </div>
+  <div class="devices-search">
+    <input type="text" id="device-search" placeholder="Buscar IMEI..." oninput="filterDevices()">
+  </div>
+  <div class="devices-list-container">
+    <div id="devices-list"><div id="overview-empty-state" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;color:#94A3B8;text-align:center"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:16px"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg><div style="font-size:14px;font-weight:600;color:#64748B;margin-bottom:6px">Sin dispositivo seleccionado</div><div style="font-size:12px;color:#94A3B8">Selecciona un dispositivo en la lista de la izquierda</div></div></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     COLUMNA CENTRAL – CONTROLES
+═══════════════════════════════════════════════════════════════════ -->
+<div class="controls-panel">
+
+  <!-- Rango de fechas -->
+  <div>
+    <div class="section-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Rango de Fechas</div>
+    <div class="ctrl-box">
+      <label class="ctrl-label">Fecha inicio</label>
+      <input type="date" id="start-date" class="ctrl-input">
+      <label class="ctrl-label">Fecha fin</label>
+      <input type="date" id="end-date" class="ctrl-input" style="margin-bottom:10px">
+      <div class="quick-btns">
+        <button class="qbtn" onclick="setRange('1d')">Hoy</button>
+        <button class="qbtn" onclick="setRange('7d')">7 días</button>
+        <button class="qbtn" onclick="setRange('30d')">30 días</button>
+      </div>
+      <button class="btn btn-primary" style="margin-top:10px" onclick="applyFilter()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg> Aplicar</button>
+    </div>
+  </div>
+
+  <!-- Acciones rápidas -->
+  <div style="display:flex;flex-direction:column;gap:8px;">
+    <button class="btn btn-success" onclick="refreshAll()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg> Actualizar Todo</button>
+  </div>
+
+  <!-- Puerto serial (via Serial Bridge local) -->
+  <div>
+    <div class="section-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7l-1.41-1.41-7.17 7.17 1.41 1.41L18 7z"/></svg> Puerto Serie (Bridge local)</div>
+
+    <div class="serial-warn" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;font-size:11px;line-height:1.6">
+      ℹ️ Ejecuta <strong>serial_bridge.py</strong> en el PC donde está el ESP32.<br>
+      No requiere HTTPS ni dominio.
+    </div>
+
+    <!-- Estado bridge WebSocket -->
+    <div class="serial-status" id="bridge-status-bar" style="margin-bottom:6px">
+      <span class="serial-dot" id="bridge-dot"></span>
+      <span id="bridge-status-text">Bridge desconectado</span>
+    </div>
+    <button class="btn btn-primary" id="btn-bridge-connect" onclick="bridgeConnect()" style="margin-bottom:6px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg> Conectar al Bridge
+    </button>
+    <button class="btn btn-danger" id="btn-bridge-disconnect" onclick="bridgeDisconnect()"
+      style="display:none;margin-bottom:6px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg> Desconectar Bridge
+    </button>
+
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:8px 0">
+
+    <!-- Estado puerto COM -->
+    <div class="serial-status" id="serial-status-bar" style="margin-bottom:6px">
+      <span class="serial-dot" id="serial-dot"></span>
+      <span id="serial-status-text">Sin conexión COM</span>
+    </div>
+    <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
+      <select class="ctrl-input" id="port-select"
+        style="margin:0;flex:1;padding:7px 10px;font-size:12px">
+        <option value="">— seleccionar puerto —</option>
+      </select>
+      <button class="btn btn-sm" title="Actualizar puertos"
+        style="background:#edf2f7;color:#4a5568;padding:7px 10px;white-space:nowrap"
+        onclick="listPorts()">↺</button>
+    </div>
+    <button class="btn btn-success" id="btn-connect" onclick="serialConnect()" style="margin-bottom:6px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7l-1.41-1.41-7.17 7.17 1.41 1.41L18 7z"/><path d="M5.99 14.58l-1.4 1.4a2 2 0 000 2.83l1.41 1.41a2 2 0 002.83 0l1.4-1.4"/></svg> Conectar COM
+    </button>
+    <button class="btn btn-danger" id="btn-disconnect" onclick="serialDisconnect()"
+      style="display:none;margin-bottom:6px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 7 12 2 1 7"/><polyline points="23 12 12 7 1 12"/><line x1="1" y1="17" x2="23" y2="17"/></svg> Desconectar COM
+    </button>
+    <button class="btn" style="background:#edf2f7;color:#4a5568;font-size:12px"
+      onclick="switchToConfig()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> Abrir Configuración
+    </button>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     COLUMNA DERECHA – CONTENIDO
+═══════════════════════════════════════════════════════════════════ -->
+<div class="content-panel">
+  <div class="content-header">
+    <div>
+      <div class="device-title" id="device-title">Selecciona un dispositivo</div>
+      <div class="device-subtitle" id="device-subtitle">Esperando selección…</div>
+    </div>
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="overview"      onclick="switchTab(this,'overview')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg> Resumen</button>
+      <button class="tab-btn"        data-tab="charts"        onclick="switchTab(this,'charts')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg> Gráficos</button>
+      <button class="tab-btn"        data-tab="accelerometer" onclick="switchTab(this,'accelerometer')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> Acelerómetro</button>
+      <button class="tab-btn"        data-tab="statistics"    onclick="switchTab(this,'statistics')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg> Estadísticas</button>
+      <button class="tab-btn"        data-tab="config"        onclick="switchTab(this,'config')" id="tab-config-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg> Configuración
+      <button class="tab-btn" data-tab="map" onclick="if(typeof switchTab==='function')switchTab(this,'map')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16"/><path d="M16 6v16"/></svg> Mapa</button>
+    </div>
+  </div>
+
+  <div class="tab-content">
+
+    <!-- ── Pestaña: Resumen ──────────────────────────── -->
+    <div id="pane-overview" class="tab-pane active">
+      <div class="overview-grid" id="quick-stats">
+        <div class="loading"><div class="spinner"></div>Cargando…</div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="2" y="7" width="16" height="11" rx="2"/><path d="M22 11v3"/></svg> Batería (mV)</div>
+        <div id="ch-ov-battery" style="height:220px"></div>
+      </div>
+      <div class="chart-box">
+        <div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg> Temperatura (°C)</div>
+        <div id="ch-ov-temp" style="height:220px"></div>
+      </div>
+    </div>
+
+    <!-- ── Pestaña: Gráficos ─────────────────────────── -->
+    <div id="pane-charts" class="tab-pane">
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="2" y="7" width="16" height="11" rx="2"/><path d="M22 11v3"/></svg> Batería (mV)</div>
+        <div id="ch-battery" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg> Temperatura (°C)</div>
+        <div id="ch-temp" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg> Iluminancia (lx)</div>
+        <div id="ch-light" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg> Humedad (%)</div>
+        <div id="ch-humidity" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title" style="display:flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg> Sondas BLE — temperatura (°C) <span style="font-size:11px;color:#6B7280;font-weight:400">(round-robin BLE1/BLE2)</span></div>
+        <div id="ch-ble-temp" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title" style="display:flex;align-items:center;gap:6px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg> Sondas BLE — humedad (%) <span style="font-size:11px;color:#6B7280;font-weight:400">(round-robin BLE1/BLE2)</span></div>
+        <div id="ch-ble-hum" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg> CO₂ (ppm)</div>
+        <div id="ch-co2" style="height:280px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/></svg> Flags de Wakeup</div>
+        <div id="ch-flags" style="height:280px"></div></div>
+    </div>
+
+    <!-- ── Pestaña: Acelerómetro ─────────────────────── -->
+    <div id="pane-accelerometer" class="tab-pane">
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg> Acelerómetro X</div>
+        <div id="ch-ax" style="height:260px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg> Acelerómetro Y</div>
+        <div id="ch-ay" style="height:260px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg> Acelerómetro Z</div>
+        <div id="ch-az" style="height:260px"></div></div>
+      <div class="chart-box"><div class="chart-title"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/></svg> Detección de Movimiento</div>
+        <div id="ch-motion" style="height:240px"></div></div>
+    </div>
+
+    <!-- ── Pestaña: Estadísticas ─────────────────────── -->
+    <div id="pane-statistics" class="tab-pane">
+      <div id="stats-container"><div class="loading">Selecciona un dispositivo</div></div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         Pestaña: Configuración del dispositivo
+    ════════════════════════════════════════════════════ -->
+    <div id="pane-config" class="tab-pane">
+
+      <!-- Sub-pestañas -->
+      <div class="config-subtabs">
+        <button class="config-subtab active" onclick="switchConfigTab(this,'cs-sistema')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17H3a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2h-2"/></svg> Sistema</button>
+        <button class="config-subtab" onclick="switchConfigTab(this,'cs-red')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg> Red</button>
+        <button class="config-subtab" onclick="switchConfigTab(this,'cs-modem')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg> Módem</button>
+        <button class="config-subtab" onclick="switchConfigTab(this,'cs-sensores')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg> Sensores</button>
+        <button class="config-subtab" onclick="switchConfigTab(this,'cs-accel')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Acelerómetro</button>
+        <button class="config-subtab" onclick="switchConfigTab(this,'cs-diag')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg> Diagnóstico</button>
+      </div>
+
+      <!-- Área desplazable con las pestañas -->
+      <div class="config-panes-wrapper">
+
+      <!-- ──────── SISTEMA ──────── -->
+      <div id="cs-sistema" class="config-pane active">
+        <!-- Información -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></span> Información del dispositivo</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('ver')">Mostrar versión (ver)</button>
+          </div>
+        </div>
+        <!-- RTC -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 6v6l4 2"/></svg></span> Reloj en tiempo real (RTC)</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('rtc')">Leer hora actual (rtc)</button>
+          </div>
+          <div class="cfg-row">
+            <label>Fecha/hora:</label>
+            <input class="cfg-input" id="rtc-dt" value="2025\01\01,12:00:00" style="width:180px">
+            <small style="color:#718096;font-size:11px">AAAA\MM\DD,HH:MM:SS</small>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('rtc set '+document.getElementById('rtc-dt').value)">Aplicar</button>
+          </div>
+          <div class="cfg-row">
+            <label>Modo horario:</label>
+            <select class="cfg-select" id="rtc-mode"><option>utc</option><option>local</option></select>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('rtc mode')">Leer</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('rtc mode '+document.getElementById('rtc-mode').value)">Guardar</button>
+          </div>
+          <div class="cfg-row">
+            <label>Sleep profundo (s):</label>
+            <input class="cfg-input" id="rtc-sleep" type="number" value="60" min="1" max="3600" style="width:80px">
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('rtc sleep '+document.getElementById('rtc-sleep').value)">Iniciar sleep</button>
+          </div>
+        </div>
+        <!-- Debug -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg></span> Nivel de depuración</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('debug')">Leer nivel debug</button>
+            <label>Nuevo nivel (0-9):</label>
+            <input class="cfg-input" id="debug-lvl" type="number" value="1" min="0" max="9" style="width:60px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('debug '+document.getElementById('debug-lvl').value)">Guardar</button>
+          </div>
+        </div>
+        <!-- Acciones del sistema -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><path d="M12 2v10"/></svg></span> Acciones del sistema</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-warn" onclick="confirmCmd('conf', '¿Restaurar configuración por defecto?')">Cargar conf. por defecto (conf)</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('sleep20')">Deep sleep 20 s (sleep20)</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('reset', '¿Reiniciar el dispositivo?')">Reiniciar dispositivo (reset)</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('power', '¿Apagar el dispositivo? Necesitará reinicio físico.')">Apagar dispositivo (power)</button>
+          </div>
+          <div class="cfg-row">
+            <label>Clave formato:</label>
+            <input class="cfg-input" id="fmt-key" type="password" style="width:140px">
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('format '+document.getElementById('fmt-key').value, '¿FORMATEAR el sistema? Acción IRREVERSIBLE.')">FORMATEAR</button>
+          </div>
+        </div>
+      </div><!-- /cs-sistema -->
+
+      <!-- ──────── RED ──────── -->
+      <div id="cs-red" class="config-pane">
+        <!-- APN -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/></svg></span> APN (acceso a datos)</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('apn')">Leer APN</button>
+            <label>APN:</label>
+            <input class="cfg-input" id="apn" style="width:180px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('apn '+document.getElementById('apn').value)">Guardar</button>
+          </div>
+        </div>
+        <!-- Credenciales -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></span> Credenciales de acceso</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('user get')">Leer usuario</button>
+            <label>Usuario:</label>
+            <input class="cfg-input" id="user" style="width:160px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('user set '+document.getElementById('user').value)">Guardar</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('user clean', '¿Eliminar usuario almacenado?')">Borrar</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('password get')">Leer contraseña</button>
+            <label>Contraseña:</label>
+            <input class="cfg-input" id="pwd" type="password" style="width:160px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('password set '+document.getElementById('pwd').value)">Guardar</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('password clean', '¿Eliminar contraseña almacenada?')">Borrar</button>
+          </div>
+        </div>
+        <!-- Servidor -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M20 17H4a2 2 0 01-2-2V5a2 2 0 012-2h16a2 2 0 012 2v10a2 2 0 01-2 2z"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></span> Servidor remoto</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('ip')">Leer IP/host</button>
+            <label>IP / Host:</label>
+            <input class="cfg-input" id="ip" style="width:180px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('ip '+document.getElementById('ip').value)">Guardar</button>
+          </div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('port')">Leer puerto TCP</button>
+            <label>Puerto TCP:</label>
+            <input class="cfg-input" id="tcp-port" type="number" value="5011" min="1" max="65535" style="width:90px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('port '+document.getElementById('tcp-port').value)">Guardar</button>
+          </div>
+        </div>
+        <!-- Intervalo -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#16A34A;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 6v6l4 2"/></svg></span> Intervalo de transmisión</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('interval')">Leer intervalo</button>
+            <label>Minutos:</label>
+            <input class="cfg-input" id="interval" type="number" value="10" min="1" max="1440" style="width:80px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('interval '+document.getElementById('interval').value)">Guardar</button>
+          </div>
+        </div>
+        <!-- GPS -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg></span> GPS</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('gps')">Estado GPS</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('gps on')">Activar GPS</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="cmd('gps off')">Desactivar GPS</button>
+          </div>
+        </div>
+      </div><!-- /cs-red -->
+
+      <!-- ──────── MÓDEM ──────── -->
+      <div id="cs-modem" class="config-pane">
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg></span> Control del módem</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('modem on')">Encender módem</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="cmd('modem off')">Apagar módem</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('modem connect')">Conectar 4G/GPRS</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="cmd('modem disconnect')">Desconectar red</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('modem cfun')">Leer AT+CFUN?</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F8FAFC;border:1px solid #E2E8F0;color:#475569;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.14 0"/></svg></span> Señal DTR</div>
+          <div class="cfg-row">
+            <label>Nivel DTR:</label>
+            <select class="cfg-select" id="dtr" style="width:60px"><option>0</option><option>1</option></select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('modem dtr '+document.getElementById('dtr').value)">Enviar</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg></span> Modo local (acceso AT directo)</div>
+          <div class="cfg-row">
+            <label>Timeout (s):</label>
+            <input class="cfg-input" id="local-to" type="number" value="30" min="10" max="300" style="width:70px">
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('modem local '+document.getElementById('local-to').value)">Entrar modo local</button>
+          </div>
+          <div style="font-size:11px;color:#718096;margin-top:4px">
+            Permite enviar comandos AT directamente al módem · usa la pestaña Terminal
+          </div>
+        </div>
+      </div><!-- /cs-modem -->
+
+      <!-- ──────── SENSORES ──────── -->
+      <div id="cs-sensores" class="config-pane">
+        <!-- Temperatura -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg></span> Temperatura</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp int')">Interna (TMP117)</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp ext')">Externa (ext)</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp ext2')">Ext2 (CHT832X)</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp ble')">Sensor BLE</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp scan')">Escanear BLE</button>
+          </div>
+          <div class="cfg-row">
+            <label>Sensor activo:</label>
+            <select class="cfg-select" id="temp-sel" style="width:80px">
+              <option>int</option><option>ext</option><option>ext2</option><option>ble</option>
+            </select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('temp select '+document.getElementById('temp-sel').value)">Seleccionar</button>
+          </div>
+          <!-- BLE1 -->
+          <div class="cfg-row" style="background:#EFF6FF;border-radius:6px;padding:8px 10px;margin-top:4px;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:12px;font-weight:500;color:#1D4ED8;min-width:46px">🔵 BLE1</span>
+            <input class="cfg-input" id="ble-mac" placeholder="XX:XX:XX:XX:XX:XX" style="width:160px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('temp select ble '+(document.getElementById('ble-mac').value||'').trim())">Configurar BLE1</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp ble')">Leer BLE1</button>
+          </div>
+          <!-- BLE2 -->
+          <div class="cfg-row" style="background:#F0FDF4;border-radius:6px;padding:8px 10px;margin-top:4px;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:12px;font-weight:500;color:#15803D;min-width:46px">🟢 BLE2</span>
+            <input class="cfg-input" id="ble-mac2" placeholder="XX:XX:XX:XX:XX:XX" style="width:160px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('ble2 mac '+(document.getElementById('ble-mac2').value||'').trim())">Configurar BLE2</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('ble2 read')">Leer BLE2</button>
+          </div>
+          <div class="cfg-row" style="margin-top:4px;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp scan')">Escanear BLE (lista dispositivos)</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('ble2 status')">Estado round-robin</button>
+          </div>
+        </div>
+        <!-- Humedad -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg></span> Humedad</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('humidity')">Leer humedad</button>
+          </div>
+        </div>
+        <!-- Luz -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="5"/><path d='M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42'/></svg></span> Sensor de luz (LTR303/LTR329)</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('light init')">Inicializar</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('light get')">Leer valor</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('light wake')">Wake + umbral + IRQ</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('light sleep')">Standby</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('light irq')">Estado IRQ</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('light irq clear')">Limpiar IRQ</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('light tht')">Leer umbrales</button>
+          </div>
+          <div class="cfg-row">
+            <label>Umbral superior:</label>
+            <input class="cfg-input" id="lth-up" type="number" value="1000" min="0" max="65535" style="width:90px">
+            <label>Umbral inferior:</label>
+            <input class="cfg-input" id="lth-dn" type="number" value="100" min="0" max="65535" style="width:90px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('light tht '+document.getElementById('lth-up').value+' '+document.getElementById('lth-dn').value)">Guardar umbrales</button>
+          </div>
+        </div>
+        <!-- Batería -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#16A34A;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><rect x="2" y="7" width="16" height="11" rx="2"/><path d="M22 11v3"/></svg></span> Batería (MAX17048)</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('batt init')">Inicializar</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('batt get')">Leer voltaje + SOC</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('batt alert on')">Activar alerta</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('batt alert off')">Desactivar alerta</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('batt alert clear')">Limpiar flag ALRT</button>
+          </div>
+        </div>
+        <!-- LED -->
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d='M12 8v4m0 4h.01'/></svg></span> LED (ledstrip)</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('led get')">Leer brillo</button>
+            <label>Brillo (0-255):</label>
+            <input class="cfg-input" id="led-lvl" type="number" value="100" min="0" max="255" style="width:70px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('led set '+document.getElementById('led-lvl').value)">Guardar brillo</button>
+          </div>
+          <div class="cfg-row">
+            <label>LED estado R/G/B:</label>
+            <input class="cfg-input" id="led-sr" type="number" value="0" min="0" max="255" style="width:60px">
+            <input class="cfg-input" id="led-sg" type="number" value="255" min="0" max="255" style="width:60px">
+            <input class="cfg-input" id="led-sb" type="number" value="0" min="0" max="255" style="width:60px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('led st '+document.getElementById('led-sr').value+' '+document.getElementById('led-sg').value+' '+document.getElementById('led-sb').value)">Enviar</button>
+          </div>
+          <div class="cfg-row">
+            <label>LED batería R/G/B:</label>
+            <input class="cfg-input" id="led-br" type="number" value="255" min="0" max="255" style="width:60px">
+            <input class="cfg-input" id="led-bg" type="number" value="0" min="0" max="255" style="width:60px">
+            <input class="cfg-input" id="led-bb" type="number" value="0" min="0" max="255" style="width:60px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('led bat '+document.getElementById('led-br').value+' '+document.getElementById('led-bg').value+' '+document.getElementById('led-bb').value)">Enviar</button>
+          </div>
+        </div>
+      </div><!-- /cs-sensores -->
+
+      <!-- ──────── ACELERÓMETRO ──────── -->
+      <div id="cs-accel" class="config-pane">
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F5F3FF;border:1px solid #DDD6FE;color:#7C3AED;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span> Acelerómetro MC34X9 — control básico</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('acc get')">Leer valores</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc init')">Inicializar</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc wake')">Wake</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('acc stop')">Stop</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('acc scan')">Escanear I2C</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></span> Configuración de impacto / vibración</div>
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('acc impact get')">Leer configuración</button>
+          </div>
+          <div class="cfg-row">
+            <label>Detección de impacto:</label>
+            <select class="cfg-select" id="imp-en" style="width:130px">
+              <option value="0">0 – Desactivado</option>
+              <option value="1">1 – Activado</option>
+            </select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact enable '+document.getElementById('imp-en').value)">Guardar</button>
+          </div>
+          <div class="cfg-row">
+            <label>Rango (G):</label>
+            <select class="cfg-select" id="imp-range" style="width:70px">
+              <option>2</option><option>4</option><option>8</option><option>12</option><option>16</option>
+            </select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact range '+document.getElementById('imp-range').value)">Guardar</button>
+          </div>
+          <div class="cfg-row">
+            <label>Frec. muestreo (Hz):</label>
+            <select class="cfg-select" id="imp-sr" style="width:90px">
+              <option>25</option><option>50</option><option>62</option><option>100</option>
+              <option>125</option><option>250</option><option>500</option><option selected>1000</option>
+            </select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact sr '+document.getElementById('imp-sr').value)">Guardar</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M2 12h2m16 0h2M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></span> Anymotion</div>
+          <div class="cfg-row">
+            <label>Umbral:</label>
+            <input class="cfg-input" id="anym-thr" type="number" value="100" min="1" style="width:80px">
+            <label>Debounce:</label>
+            <input class="cfg-input" id="anym-db" type="number" value="5" min="0" max="255" style="width:70px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact anym '+document.getElementById('anym-thr').value+' '+document.getElementById('anym-db').value)">Guardar anymotion</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F5F3FF;border:1px solid #DDD6FE;color:#7C3AED;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M2 12h2m16 0h2M12 2v2m0 16v2"/></svg></span> Shake</div>
+          <div class="cfg-row">
+            <label>Umbral:</label>
+            <input class="cfg-input" id="shk-thr" type="number" value="200" min="1" style="width:80px">
+            <label>P2P duración:</label>
+            <input class="cfg-input" id="shk-p2p" type="number" value="100" min="0" style="width:80px">
+            <label>Contador mín:</label>
+            <input class="cfg-input" id="shk-cnt" type="number" value="3" min="1" style="width:60px">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact shake '+document.getElementById('shk-thr').value+' '+document.getElementById('shk-p2p').value+' '+document.getElementById('shk-cnt').value)">Guardar shake</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#FFFBEB;border:1px solid #FDE68A;color:#D97706;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/></svg></span> Pin de interrupción (INT)</div>
+          <div class="cfg-row">
+            <label>Nivel activo:</label>
+            <select class="cfg-select" id="int-lv" style="width:70px"><option>high</option><option>low</option></select>
+            <label>Modo salida:</label>
+            <select class="cfg-select" id="int-md" style="width:100px">
+              <option value="pp">pp (push-pull)</option>
+              <option value="od">od (open-drain)</option>
+            </select>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('acc impact int '+document.getElementById('int-lv').value+' '+document.getElementById('int-md').value)">Guardar INT</button>
+          </div>
+        </div>
+        <div class="cfg-section" style="background:#fff5f5;border-color:#fed7d7;">
+          <div class="cfg-row">
+            <button class="cmd-btn cmd-btn-danger" style="font-size:13px;padding:9px 18px;"
+              onclick="confirmCmd('acc impact apply', '¿Aplicar toda la configuración de impacto?')">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/></svg> APLICAR CONFIGURACIÓN (acc impact apply)
+            </button>
+          </div>
+        </div>
+      </div><!-- /cs-accel -->
+
+      <!-- ──────── DIAGNÓSTICO ──────── -->
+      <div id="cs-diag" class="config-pane">
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F8FAFC;border:1px solid #E2E8F0;color:#475569;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/></svg></span> Registros (logs)</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('logs pend')">Ver logs pendientes</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('logs get')">Ver todos los logs</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="confirmCmd('logs clean', '¿Limpiar todos los registros?')">Limpiar logs</button>
+            <button class="cmd-btn cmd-btn-warn" onclick="cmd('logs test')">Test de escritura</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#F0FDF4;border:1px solid #BBF7D0;color:#16A34A;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M8 9l3 3-3 3m5 0h3"/></svg></span> Test de protocolo (proto)</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('proto open')">Abrir socket TCP</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('proto login')">Login</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('proto beat')">Heartbeat</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('proto location')">Location</button>
+            <button class="cmd-btn cmd-btn-primary" onclick="cmd('proto report')">Report</button>
+            <button class="cmd-btn cmd-btn-danger" onclick="cmd('proto close')">Cerrar socket</button>
+          </div>
+        </div>
+        <div class="cfg-section">
+          <div class="cfg-section-title"><span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#EFF6FF;border:1px solid #BFDBFE;color:#2563EB;flex-shrink:0"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18"/></svg></span> Diagnóstico rápido de sensores</div>
+          <div class="cfg-row" style="flex-wrap:wrap;gap:6px;">
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp int')">Temperatura interna</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('temp ext')">Temperatura externa</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('humidity')">Humedad</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('light get')">Luz</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('batt get')">Batería</button>
+            <button class="cmd-btn cmd-btn-read" onclick="cmd('acc get')">Acelerómetro</button>
+          </div>
+        </div>
+      </div><!-- /cs-diag -->
+
+      </div><!-- /config-panes-wrapper -->
+
+      <!-- Terminal siempre visible -->
+      <div class="config-terminal-panel">
+        <div class="config-terminal-title">Terminal Serial
+          <button class="cmd-btn" style="margin-left:auto;padding:3px 10px;font-size:11px;background:#edf2f7;color:#4a5568" onclick="clearTerminal()">Limpiar</button>
+        </div>
+        <div id="serial-terminal" class="terminal config-terminal-output"></div>
+        <div class="terminal-bar">
+          <input class="terminal-input" id="terminal-cmd" placeholder="Escribe un comando y pulsa Enter…"
+            onkeydown="if(event.key==='Enter') sendManualCmd()">
+          <button class="cmd-btn cmd-btn-primary" onclick="sendManualCmd()">Enviar</button>
+        </div>
+      </div>
+
+    </div><!-- /pane-config -->
+
+
+
+    <!-- ── Pestana: Mapa ───────────────────────────────────────────── -->
+    <div id="pane-map" class="tab-pane">
+
+      <!-- Cabecera con fechas y botones -->
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:12px">
+        <div>
+          <div style="font-size:14px;font-weight:700;color:#1A2B3C">Ruta de dispositivos</div>
+          <div style="font-size:11px;color:#8099B3;margin-top:2px">Selecciona uno o varios dispositivos y el rango de fechas</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input type="date" id="map-start" style="padding:6px 10px;border:1.5px solid #D1DCE8;border-radius:8px;font-size:12px;color:#1A2B3C">
+          <input type="date" id="map-end"   style="padding:6px 10px;border:1.5px solid #D1DCE8;border-radius:8px;font-size:12px;color:#1A2B3C">
+          <button class="btn" onclick="loadMap()" style="display:flex;align-items:center;gap:6px;padding:7px 14px">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></svg> Actualizar mapa
+          </button>
+          <button class="btn" onclick="centerMap()" style="display:flex;align-items:center;gap:6px;padding:7px 14px;background:#F0FBF1;color:#166534;border-color:#A5D6A7">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg> Centrar
+          </button>
+        </div>
+      </div>
+
+      <!-- Selector de dispositivos para el mapa -->
+      <div style="background:#F7FAFC;border:1.5px solid #D1DCE8;border-radius:12px;padding:14px 16px;margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8099B3">
+            Dispositivos en el mapa
+          </div>
+          <div style="display:flex;gap:6px">
+            <button onclick="mapSelectAll(true)"
+              style="font-size:11px;font-weight:600;color:#0077B6;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:3px 10px;cursor:pointer">
+              Todos
+            </button>
+            <button onclick="mapSelectAll(false)"
+              style="font-size:11px;font-weight:600;color:#64748B;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:3px 10px;cursor:pointer">
+              Ninguno
+            </button>
+          </div>
+        </div>
+        <div id="map-device-selector" style="display:flex;flex-wrap:wrap;gap:8px">
+          <div style="font-size:12px;color:#8099B3;padding:6px 0">Cargando dispositivos...</div>
+        </div>
+      </div>
+
+      <!-- Leyenda dinámica -->
+      <div id="map-legend" style="display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+        <div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#4A6080">
+          <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#2563EB;border:2px solid #fff;box-shadow:0 1px 3px rgba(37,99,235,.4)"></span>
+          GPS (preciso)
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#4A6080">
+          <span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#F97316;border:2px solid #fff;box-shadow:0 1px 3px rgba(249,115,22,.4)"></span>
+          LBS (aproximado)
+        </div>
+        <div id="map-legend-devices" style="display:flex;gap:10px;flex-wrap:wrap;margin-left:8px;padding-left:8px;border-left:1px solid #E2E8F0"></div>
+        <div id="map-point-count" style="font-size:11px;color:#8099B3;margin-left:auto"></div>
+      </div>
+
+      <!-- Mapbox token notice -->
+      <div id="mapbox-token-notice" style="display:none;background:#FFFBEB;border:1.5px solid #FCD34D;border-radius:10px;padding:12px 16px;margin-bottom:12px;font-size:13px;color:#92400E">
+        <strong>Token de Mapbox.</strong> Usa el <strong>Default public token</strong> (URLs = N/A). Si el mapa no muestra tiles, el token tiene restriccion de URL. Consigue tu clave gratuita en
+        <a href="https://account.mapbox.com/auth/signup/" target="_blank" style="color:#0077B6">mapbox.com</a>
+        (registro gratuito) e introdu&#x0301;cela aqui:
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="mapbox-token-input" type="text" placeholder="pk.eyJ1IjoiXXXXX..."
+            style="flex:1;padding:7px 10px;border:1.5px solid #D1DCE8;border-radius:7px;font-size:12px;font-family:'Courier New',monospace">
+          <button onclick="saveMapboxToken()"
+            style="padding:7px 16px;background:#0077B6;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer">
+            Guardar
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenedor del mapa -->
+      <div id="map-container" style="width:100%;height:500px;border-radius:12px;overflow:hidden;border:1.5px solid #D1DCE8;background:#EEF2F7;position:relative">
+        <div id="map" style="width:100%;height:100%"></div>
+        <div id="map-loading" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(238,242,247,.9);z-index:10">
+          <div style="text-align:center;color:#4A6080">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#0077B6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:10px"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16"/><path d="M16 6v16"/></svg>
+            <div>Selecciona dispositivos y pulsa Actualizar mapa</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barra de estadisticas por dispositivo -->
+      <div id="map-stats-wrap" style="display:none;margin-top:14px">
+        <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8099B3;margin-bottom:10px">
+          Estadisticas del periodo seleccionado
+        </div>
+        <div id="map-stats-grid" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+
+    </div><!-- /pane-map -->
+
+
+  </div><!-- /tab-content -->
+</div><!-- /content-panel -->
+
+</div><!-- /app-container -->
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     JAVASCRIPT
+═══════════════════════════════════════════════════════════════════ -->
+<script>
+
+// ══════════════════════════════════════════════════════════════
+//  DUAL-MODE: file:// (sin Flask) y http:// (con Flask)
+// ══════════════════════════════════════════════════════════════
+const IS_FILE = location.protocol === 'file:';
+
+// Load client profile from sessionStorage (set by login.html)
+(function() {
+  try {
+    var raw = sessionStorage.getItem('dp_profile');
+    if (raw) {
+      window._dpProfile = JSON.parse(raw);
+    } else if (!IS_FILE) {
+      window.location.href = '/';
+    }
+  } catch(e) {
+    console.warn('[DataPrime] Could not read session profile:', e);
+  }
+})();
+
+function safeFetch(path) {
+  if (IS_FILE) {
+    const empty = path.includes('/devices') ? [] : {};
+    return Promise.resolve(empty);
+  }
+  return fetch(path).then(r => r.json());
+}
+
+function goHome() {
+  window.location.href = IS_FILE ? 'dashboard.html' : '/dashboard';
+}
+
+if (IS_FILE) {
+  console.warn('[DataPrime] Modo local — arranca Flask para datos reales.');
+}
+// ══════════════════════════════════════════════════════════════
+
+// ── Estado global ─────────────────────────────────────────────────
+let selectedIMEI   = null;
+let devicesAll     = [];
+let currentData    = null;
+let currentAccel   = null;
+let currentStats   = null;
+let activeTab      = 'overview';
+
+// Serial Bridge (WebSocket local)
+let ws             = null;
+let wsConnected    = false;
+let serialConnected= false;
+
+// ── Inicialización ────────────────────────────────────────────────
+// ── Parámetros URL (?tab=X&subtab=Y&imei=Z) ─────────────────────
+const _p      = new URLSearchParams(location.search);
+const _tab    = _p.get('tab');
+const _subtab = _p.get('subtab');
+const _imei   = _p.get('imei');
+
+document.addEventListener('DOMContentLoaded', () => {
+  setupDefaultDates();
+  loadDevices().then(() => {
+    if (_imei) selectDeviceByIMEI(_imei);
+  });
+  if (_tab) {
+    const btn = document.querySelector('[data-tab="' + _tab + '"]');
+    if (btn) switchTab(btn, _tab);
+  }
+  if (_subtab && _tab === 'config') {
+    setTimeout(() => {
+      const sbtn = document.querySelector(
+        '.config-subtab[onclick*="cs-' + _subtab + '"]'
+      );
+      if (sbtn) switchConfigTab(sbtn, 'cs-' + _subtab);
+    }, 150);
+  }
+});
+
+// ── Fechas ────────────────────────────────────────────────────────
+function setupDefaultDates() {
+  const now   = new Date();
+  const start = new Date(); start.setDate(now.getDate() - 7);
+  document.getElementById('start-date').value = start.toISOString().split('T')[0];
+  document.getElementById('end-date').value   = now.toISOString().split('T')[0];
+}
+function setRange(period) {
+  const now   = new Date();
+  const start = new Date();
+  if (period === '1d')  start.setDate(now.getDate() - 1);
+  if (period === '7d')  start.setDate(now.getDate() - 7);
+  if (period === '30d') start.setDate(now.getDate() - 30);
+  document.getElementById('start-date').value = start.toISOString().split('T')[0];
+  document.getElementById('end-date').value   = now.toISOString().split('T')[0];
+}
+function getDateRange() {
+  return {
+    start: document.getElementById('start-date').value,
+    end:   document.getElementById('end-date').value
+  };
+}
+function applyFilter() {
+  currentData = null; currentAccel = null; currentStats = null;
+  if (selectedIMEI) loadTab(activeTab);
+}
+function refreshAll() {
+  currentData = null; currentAccel = null; currentStats = null;
+  loadDevices();
+  if (selectedIMEI) loadTab(activeTab);
+}
+
+// ── Dispositivos ──────────────────────────────────────────────────
+function loadDevices() {
+  return safeFetch('/api/devices')
+    .then(data => {
+      devicesAll = data;
+      renderDevices(filterByProfile(data));
+    })
+    .catch(() => {
+      document.getElementById('devices-list').innerHTML =
+        '<div class="no-data">Sin datos — ejecuta Flask para la BD</div>';
+    });
+}
+
+function filterByProfile(list) {
+  var profile = window._dpProfile;
+  if (!profile || !profile.imeis || !profile.imeis.length) return list;
+  return list.filter(function(d) { return profile.imeis.indexOf(d.imei) >= 0; });
+}
+
+function selectDeviceByIMEI(imei) {
+  document.querySelectorAll('.device-card').forEach(card => {
+    if (card.getAttribute('onclick') && card.getAttribute('onclick').includes(imei)) {
+      card.click();
+    }
+  });
+}
+function filterDevices() {
+  const q = document.getElementById('device-search').value.toLowerCase();
+  const base = filterByProfile(devicesAll);
+  renderDevices(base.filter(d => d.imei.toLowerCase().includes(q)));
+}
+function renderDevices(list) {
+  const el = document.getElementById('devices-list');
+  if (!list.length) { el.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;padding:40px 20px;text-align:center">' +
+      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:12px"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>' +
+      '<div style="font-size:13px;font-weight:600;color:#64748B;margin-bottom:4px">Sin dispositivos asignados</div>' +
+      '<div style="font-size:11px;color:#94A3B8">El administrador debe asignar IMEIs a este cliente</div>' +
+      '</div>';
+    return; }
+  el.innerHTML = list.map(d => {
+    const isOnline = d.is_online;
+    const sel      = d.imei === selectedIMEI ? 'selected' : '';
+    const badge    = isOnline
+      ? '<span class="badge badge-online">● Online</span>'
+      : '<span class="badge badge-offline">● Offline</span>';
+    const lastSeen = d.last_seen
+      ? timeAgo(new Date(d.last_seen))
+      : 'Sin datos';
+    const batt  = d.battery     != null ? `🔋${d.battery}mV` : '';
+    const temp  = d.temperature != null ? `🌡️${d.temperature.toFixed(1)}°C` : '';
+    const illum = d.illuminance != null ? `💡${d.illuminance}lx` : '';
+    return `
+      <div class="device-card ${sel}" onclick="selectDevice('${d.imei}')">
+        <div class="device-imei">${d.imei} ${badge}</div>
+        <div class="device-meta">
+          <span>🕐 ${lastSeen}</span>
+          <span>📦 ${d.packet_count} paquetes</span>
+        </div>
+        <div class="device-meta" style="margin-top:4px">
+          ${batt ? `<span>${batt}</span>` : ''}
+          ${temp ? `<span>${temp}</span>` : ''}
+          ${illum ? `<span>${illum}</span>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+function selectDevice(imei) {
+  selectedIMEI = imei;
+  currentData = null; currentAccel = null; currentStats = null;
+  document.getElementById('device-title').textContent = `IMEI: ${imei}`;
+  document.getElementById('device-subtitle').textContent = 'Cargando datos…';
+  // Actualizar selección visual
+  document.querySelectorAll('.device-card').forEach(c => c.classList.remove('selected'));
+  event.currentTarget.classList.add('selected');
+  loadTab(activeTab);
+}
+
+// ── Pestañas principales ──────────────────────────────────────────
+function switchTab(btnEl, tabName) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btnEl.classList.add('active');
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById(`pane-${tabName}`).classList.add('active');
+  activeTab = tabName;
+  if (selectedIMEI) loadTab(tabName);
+}
+function switchToConfig() {
+  // Switch to config tab (works whether already there or not)
+  const configBtn = document.getElementById('tab-config-btn');
+  // Force activate tab
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  configBtn.classList.add('active');
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById('pane-config').classList.add('active');
+  activeTab = 'config';
+  // Open Sistema subtab by default
+  const sistemaBtn = document.querySelector('.config-subtab[onclick*="cs-sistema"]');
+  if (sistemaBtn) switchConfigTab(sistemaBtn, 'cs-sistema');
+  // Scroll the config pane into view
+  setTimeout(function() {
+    const pane = document.getElementById('pane-config');
+    if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+}
+function loadTab(name) {
+  if (!selectedIMEI) {
+    // No device selected - show empty state in all data panes
+    document.getElementById('main-title').textContent = 'Selecciona un dispositivo';
+    ['ch-battery','ch-temp','ch-light','ch-humidity','ch-co2','ch-flags',
+     'ch-ax','ch-ay','ch-az','ch-motion','ch-ble-temp','ch-ble-hum'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = '<div class="no-data" style="padding:40px;text-align:center;color:#94A3B8">Sin dispositivo seleccionado</div>';
+    });
+    var qs = document.getElementById('quick-stats');
+    if (qs && !qs.querySelector('.stat-card')) {
+      qs.innerHTML = '<div class="no-data" style="padding:40px;text-align:center;color:#94A3B8">Selecciona un dispositivo para ver el resumen</div>';
+    }
+    return;
+  }
+  switch(name) {
+    case 'overview':      loadOverview();      break;
+    case 'charts':        loadCharts();        break;
+    case 'accelerometer': loadAccelerometer(); break;
+    case 'statistics':    loadStatistics();    break;
+    case 'config':        /* nada */ break;
+  }
+}
+
+// ── Sub-pestañas de configuración ────────────────────────────────
+function switchConfigTab(btnEl, paneId) {
+  document.querySelectorAll('.config-subtab').forEach(b => b.classList.remove('active'));
+  btnEl.classList.add('active');
+  document.querySelectorAll('.config-pane').forEach(p => p.classList.remove('active'));
+  document.getElementById(paneId).classList.add('active');
+}
+
+// ── Carga de datos: Resumen ───────────────────────────────────────
+function loadOverview() {
+  if (!selectedIMEI) return;
+  const {start, end} = getDateRange();
+  safeFetch(`/api/device/${selectedIMEI}/data?start_date=${start}&end_date=${end}`).then(data => {
+      currentData = data;
+      updateSubtitle(data);
+      renderQuickStats(data);
+      plotLine('ch-ov-battery', data.timestamps, data.battery, '🔋 Batería', '#d69e2e', 'mV');
+      plotLine('ch-ov-temp',    data.timestamps, data.temperature, '🌡️ Temp', '#e53e3e', '°C');
+    }).catch(() => {
+      document.getElementById('device-subtitle').textContent = 'Error cargando datos';
+    });
+}
+
+// ── Carga de datos: Gráficos ──────────────────────────────────────
+function loadCharts() {
+  if (!selectedIMEI) return;
+  if (currentData) { renderAllCharts(currentData); return; }
+  const {start, end} = getDateRange();
+  safeFetch(`/api/device/${selectedIMEI}/data?start_date=${start}&end_date=${end}`).then(data => {
+      currentData = data;
+      updateSubtitle(data);
+      renderAllCharts(data);
+    });
+}
+function renderAllCharts(data) {
+  plotLine('ch-battery',  data.timestamps, data.battery,     '🔋 Batería',    '#d69e2e', 'mV');
+  plotLine('ch-temp',     data.timestamps, data.temperature, '🌡️ Temperatura','#e53e3e', '°C');
+  plotLine('ch-light',    data.timestamps, data.illuminance, '💡 Iluminancia','#ed8936', 'lx');
+  plotLine('ch-humidity', data.timestamps, data.humidity,    '💧 Humedad',    '#3182ce', '%');
+  plotLine('ch-co2',      data.timestamps, data.co2,         '🌫️ CO₂',        '#38a169', 'ppm');
+  renderFlagsChart('ch-flags', data);
+  plotBleDualSeries('ch-ble-temp', data.timestamps, data.ble_temp, data.ble_idx, 'Temperatura', '°C');
+  plotBleDualSeries('ch-ble-hum',  data.timestamps, data.ble_hum,  data.ble_idx, 'Humedad',     '%');
+}
+
+// ── Carga de datos: Acelerómetro ──────────────────────────────────
+function loadAccelerometer() {
+  if (!selectedIMEI) return;
+  if (currentAccel) { renderAccelCharts(currentAccel); return; }
+  const {start, end} = getDateRange();
+  safeFetch(`/api/device/${selectedIMEI}/accelerometer?start_date=${start}&end_date=${end}`).then(data => {
+      currentAccel = data;
+      renderAccelCharts(data);
+    });
+}
+function renderAccelCharts(data) {
+  plotLine('ch-ax', data.timestamps, data.accel_x, 'Accel X', '#2563EB', 'raw');
+  plotLine('ch-ay', data.timestamps, data.accel_y, 'Accel Y', '#7C3AED', 'raw');
+  plotLine('ch-az', data.timestamps, data.accel_z, 'Accel Z', '#48bb78', 'raw');
+  // Motion chart
+  const motionEl = document.getElementById('ch-motion');
+  if (!data.timestamps || !data.timestamps.length) {
+    motionEl.innerHTML = '<div class="no-data">Sin datos de movimiento</div>'; return;
+  }
+  const colors = data.motion_detected.map(m => m ? '#e53e3e' : '#48bb78');
+  Plotly.newPlot(motionEl, [{
+    x: data.timestamps,
+    y: data.motion_detected.map(m => m ? 1 : 0),
+    type: 'bar', marker: { color: colors },
+    name: 'Movimiento'
+  }], plotLayout('Detección', ''), {responsive: true, displayModeBar: false});
+}
+
+// ── Carga de datos: Estadísticas ──────────────────────────────────
+function loadStatistics() {
+  if (!selectedIMEI) return;
+  const cont = document.getElementById('stats-container');
+  cont.innerHTML = '<div class="loading"><div class="spinner"></div>Calculando…</div>';
+  const {start, end} = getDateRange();
+  safeFetch(`/api/device/${selectedIMEI}/stats?start_date=${start}&end_date=${end}`).then(stats => {
+      currentStats = stats;
+      renderStatistics(stats);
+    });
+}
+function renderStatistics(stats) {
+  const cont = document.getElementById('stats-container');
+  if (!Object.keys(stats).length) {
+    cont.innerHTML = '<div class="no-data">Sin estadísticas disponibles</div>'; return;
+  }
+  const icons = {battery:'🔋',temperature:'🌡️',illuminance:'💡',humidity:'💧',
+                 co2:'🌫️',accelerometer:'📳',flags:'🚩'};
+  const units = {battery:'mV',temperature:'°C',illuminance:'lx',humidity:'%',
+                 co2:'ppm',accelerometer:'raw'};
+  const names = {battery:'Batería',temperature:'Temperatura',illuminance:'Iluminancia',
+                 humidity:'Humedad',co2:'CO₂'};
+
+  let html = '<div class="stats-grid">';
+  for (const [key, val] of Object.entries(stats)) {
+    if (key === 'accelerometer') {
+      html += `<div class="stats-card"><h4><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg> Acelerómetro</h4>`;
+      for (const axis of ['x','y','z']) {
+        const a = val[axis];
+        html += `<div class="stats-row"><span class="stats-key">Eje ${axis.toUpperCase()} mín/máx/avg</span>
+          <span class="stats-val">${a.min.toFixed(0)} / ${a.max.toFixed(0)} / ${a.avg.toFixed(0)}</span></div>`;
+      }
+      html += `<div class="stats-row"><span class="stats-key">Detecciones movimiento</span>
+        <span class="stats-val">${val.motion_detected_count}</span></div></div>`;
+    } else if (key === 'flags') {
+      html += `<div class="stats-card"><h4>🚩 Wakeup Flags</h4>
+        <div class="stats-row"><span class="stats-key">Total registros</span>
+          <span class="stats-val">${val.total}</span></div>`;
+      for (const [r, c] of Object.entries(val.reasons_count)) {
+        html += `<div class="stats-row"><span class="stats-key">${r}</span>
+          <span class="stats-val">${c}</span></div>`;
+      }
+      html += '</div>';
+    } else if (val && val.min !== undefined) {
+      const u = units[key] || '';
+      html += `<div class="stats-card">
+        <h4>${icons[key]||''} ${names[key]||key}</h4>
+        <div class="stats-row"><span class="stats-key">Mínimo</span><span class="stats-val">${fmt(val.min)} ${u}</span></div>
+        <div class="stats-row"><span class="stats-key">Máximo</span><span class="stats-val">${fmt(val.max)} ${u}</span></div>
+        <div class="stats-row"><span class="stats-key">Promedio</span><span class="stats-val">${fmt(val.avg)} ${u}</span></div>
+        <div class="stats-row"><span class="stats-key">Actual</span><span class="stats-val">${fmt(val.current)} ${u}</span></div>
+        <div class="stats-row"><span class="stats-key">Muestras</span><span class="stats-val">${val.count}</span></div>
+      </div>`;
+    }
+  }
+  html += '</div>';
+  cont.innerHTML = html;
+}
+
+// ── Helpers de renderizado ────────────────────────────────────────
+function fmt(v) { return v != null ? (+v).toFixed(1) : '--'; }
+
+function renderQuickStats(data) {
+  const el   = document.getElementById('quick-stats');
+  const last = i => {
+    const arr = data[i];
+    if (!arr || !arr.length) return null;
+    for (let j = arr.length - 1; j >= 0; j--) if (arr[j] != null) return arr[j];
+    return null;
+  };
+
+  /* Última lectura de cada sonda BLE por separado */
+  const lastBle = (targetIdx) => {
+    if (!data.ble_temp || !data.ble_idx) return null;
+    for (let j = data.ble_temp.length - 1; j >= 0; j--) {
+      if (data.ble_temp[j] != null && data.ble_idx[j] === targetIdx) return data.ble_temp[j];
+    }
+    return null;
+  };
+  const lastBleHum = (targetIdx) => {
+    if (!data.ble_hum || !data.ble_idx) return null;
+    for (let j = data.ble_hum.length - 1; j >= 0; j--) {
+      if (data.ble_hum[j] != null && data.ble_idx[j] === targetIdx) return data.ble_hum[j];
+    }
+    return null;
+  };
+
+  const cards = [
+    {icon:'battery',  label:'Batería',     val:last('battery'),     unit:'mV',  cls:'icon-battery'},
+    {icon:'temp',     label:'Temperatura', val:last('temperature'), unit:'°C',  cls:'icon-temp'},
+    {icon:'light',    label:'Iluminancia', val:last('illuminance'), unit:'lx',  cls:'icon-light'},
+    {icon:'humidity', label:'Humedad',     val:last('humidity'),    unit:'%',   cls:'icon-humidity'},
+    {icon:'co2',      label:'CO₂',         val:last('co2'),         unit:'ppm', cls:'icon-co2'},
+  ];
+  const flagLast = last('flags');
+  let flagChips = '';
+  if (flagLast != null) {
+    const reasons = interpretFlag(flagLast);
+    flagChips = reasons.map(r => `<span class="flag-chip">${r}</span>`).join('');
+  }
+  const svgIcons = {
+    battery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><rect x="2" y="7" width="16" height="11" rx="2"/><path d="M22 11v3"/></svg>',
+    temp:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg>',
+    light:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>',
+    humidity:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg>',
+    co2:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>',
+  };
+
+  /* Tarjetas normales */
+  let html = cards.map(c => `
+    <div class="stat-card">
+      <div class="stat-icon ${c.cls}">
+        ${svgIcons[c.icon] || ''}
+      </div>
+      <div class="stat-value">${c.val != null ? (+c.val).toFixed(1) : '--'}</div>
+      <div class="stat-label">${c.label} (${c.unit})</div>
+    </div>`).join('');
+
+  /* Tarjeta BLE1 (azul) — solo si tiene datos */
+  const ble1t = lastBle(1), ble1h = lastBleHum(1);
+  if (ble1t != null) {
+    html += `
+    <div class="stat-card" style="border-top:3px solid #2563EB">
+      <div class="stat-icon" style="background:#EFF6FF;color:#2563EB">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg>
+      </div>
+      <div class="stat-value" style="color:#2563EB">${(+ble1t).toFixed(1)}</div>
+      <div class="stat-label">🔵 BLE1 Temp (°C)${ble1h != null ? '<br><span style="font-size:11px">Hum: ' + (+ble1h).toFixed(1) + '%</span>' : ''}</div>
+    </div>`;
+  }
+
+  /* Tarjeta BLE2 (verde) — solo si tiene datos */
+  const ble2t = lastBle(2), ble2h = lastBleHum(2);
+  if (ble2t != null) {
+    html += `
+    <div class="stat-card" style="border-top:3px solid #16A34A">
+      <div class="stat-icon" style="background:#F0FDF4;color:#16A34A">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M14 14.76V3.5a2.5 2.5 0 00-5 0v11.26a4.5 4.5 0 105 0z"/></svg>
+      </div>
+      <div class="stat-value" style="color:#16A34A">${(+ble2t).toFixed(1)}</div>
+      <div class="stat-label">🟢 BLE2 Temp (°C)${ble2h != null ? '<br><span style="font-size:11px">Hum: ' + (+ble2h).toFixed(1) + '%</span>' : ''}</div>
+    </div>`;
+  }
+
+  /* Tarjeta de flags */
+  if (flagLast != null) {
+    html += `
+    <div class="stat-card">
+      <div class="stat-icon icon-flag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></div>
+      <div style="margin:10px 0 5px;font-size:13px;font-weight:700;color:#2d3748">${flagToHex(flagLast)}</div>
+      <div style="margin-bottom:4px">${flagChips}</div>
+      <div class="stat-label">Wakeup Flag</div>
+    </div>`;
+  }
+
+  el.innerHTML = html;
+}
+
+function updateSubtitle(data) {
+  if (data.timestamps && data.timestamps.length) {
+    const last = new Date(data.timestamps[data.timestamps.length - 1]);
+    document.getElementById('device-subtitle').textContent =
+      `Última actualización: ${timeAgo(last)} · ${data.timestamps.length} registros`;
+  } else {
+    document.getElementById('device-subtitle').textContent = 'Sin datos en el rango seleccionado';
+  }
+}
+
+// ── Plotly helpers ────────────────────────────────────────────────
+function plotLayout(title, unit) {
+  return {
+    margin: {t:30, r:20, b:40, l:50},
+    paper_bgcolor: 'rgba(0,0,0,0)',
+    plot_bgcolor:  'rgba(0,0,0,0)',
+    xaxis: { gridcolor:'#f0f0f0', linecolor:'#e2e8f0' },
+    yaxis: { gridcolor:'#f0f0f0', linecolor:'#e2e8f0', title: unit },
+    font:  { family: "'Segoe UI',sans-serif", size: 12 },
+    showlegend: false
+  };
+}
+
+function plotLine(elId, xs, ys, title, color, unit) {
+  const el = document.getElementById(elId);
+  if (!xs || !xs.length) {
+    el.innerHTML = '<div class="no-data">Sin datos en el rango</div>'; return;
+  }
+  Plotly.newPlot(el, [{
+    x: xs, y: ys, type: 'scatter', mode: 'lines+markers',
+    line: { color: color, width: 2 },
+    marker: { color: color, size: 4 },
+    name: title,
+    connectgaps: true
+  }], plotLayout(title, unit), {responsive:true, displayModeBar:false});
+}
+
+/**
+ * plotBleDualSeries — gráfica con dos trazas independientes (BLE1 / BLE2).
+ * Separa los puntos por el campo ble_idx: 1 = BLE1 (azul), 2 = BLE2 (verde).
+ * Los puntos sin lectura (null / idx=0) no se dibujan.
+ * Esto muestra las medidas reales de cada sonda en su turno,
+ * sin mezclar ni promediar valores de dispositivos distintos.
+ */
+function plotBleDualSeries(elId, timestamps, values, idxArr, label, unit) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  if (!timestamps || !timestamps.length || !values || values.every(v => v == null)) {
+    el.innerHTML = '<div class="no-data">Sin datos de sonda BLE en el rango</div>'; return;
+  }
+
+  const ts1 = [], v1 = [], ts2 = [], v2 = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    if (values[i] == null) continue;
+    const idx = idxArr ? idxArr[i] : 1;
+    if (idx === 2) { ts2.push(timestamps[i]); v2.push(values[i]); }
+    else           { ts1.push(timestamps[i]); v1.push(values[i]); }
+  }
+
+  const traces = [];
+  if (ts1.length) traces.push({
+    x: ts1, y: v1, type: 'scatter', mode: 'lines+markers',
+    name: '🔵 BLE1',
+    line:   { color: '#2563EB', width: 2 },
+    marker: { color: '#2563EB', size: 5 },
+    connectgaps: false
+  });
+  if (ts2.length) traces.push({
+    x: ts2, y: v2, type: 'scatter', mode: 'lines+markers',
+    name: '🟢 BLE2',
+    line:   { color: '#16A34A', width: 2 },
+    marker: { color: '#16A34A', size: 5 },
+    connectgaps: false
+  });
+
+  if (!traces.length) {
+    el.innerHTML = '<div class="no-data">Sin datos de sonda BLE en el rango</div>'; return;
+  }
+
+  const layout = Object.assign(plotLayout(`${label} BLE`, unit), {
+    legend: { orientation: 'h', y: -0.15, font: { size: 12 } }
+  });
+  Plotly.newPlot(el, traces, layout, {responsive: true, displayModeBar: false});
+}
+
+function renderFlagsChart(elId, data) {
+  const el = document.getElementById(elId);
+  if (!data.flags || !data.flags.length || data.flags.every(f => f == null)) {
+    el.innerHTML = '<div class="no-data">Sin datos de flags</div>'; return;
+  }
+  Plotly.newPlot(el, [{
+    x: data.timestamps,
+    y: data.flags,
+    type: 'scatter', mode: 'markers',
+    marker: { color: '#9D4EDD', size: 7 },
+    text: data.flags_interpreted ? data.flags_interpreted.map(r => r.join(', ') || 'Reset') : [],
+    hovertemplate: '%{text}<br>Valor: %{y}<extra></extra>'
+  }], plotLayout('Flags', 'valor'), {responsive:true, displayModeBar:false});
+}
+
+// ── Utilidades ────────────────────────────────────────────────────
+function timeAgo(date) {
+  const sec = Math.floor((Date.now() - date) / 1000);
+  if (sec < 60)   return `hace ${sec}s`;
+  if (sec < 3600) return `hace ${Math.floor(sec/60)}min`;
+  if (sec < 86400)return `hace ${Math.floor(sec/3600)}h`;
+  return `hace ${Math.floor(sec/86400)}d`;
+}
+function interpretFlag(v) {
+  if (v == null) return [];
+  v = parseInt(v);
+  if (v === 0) return ['Reset'];
+  const map = {1:'Impacto', 2:'Light', 4:'Batería', 8:'Timer', 16:'Pulsador'};
+  return Object.entries(map).filter(([b]) => v & b).map(([,r]) => r).sort();
+}
+function flagToHex(v) {
+  if (v == null) return '--';
+  return '0x' + parseInt(v).toString(16).toUpperCase().padStart(2,'0');
+}
+
+// ══════════════════════════════════════════════════════════════════
+//  SERIAL BRIDGE  (WebSocket → serial_bridge.py en localhost)
+// ══════════════════════════════════════════════════════════════════
+
+// ── Conexión al bridge ────────────────────────────────────────────
+function bridgeConnect() {
+  if (ws) return;
+  const WS_PORT = 8765;
+
+  logSerial(`[BRIDGE] Conectando a ws://localhost:${WS_PORT}…\n`);
+  try {
+    ws = new WebSocket(`ws://localhost:${WS_PORT}`);
+  } catch(e) {
+    logSerial(`[BRIDGE ERROR] ${e.message}\n`); return;
+  }
+
+  // Temporizador: si onopen no dispara en 4 s el bridge no está corriendo
+  const timeout = setTimeout(() => {
+    if (ws && ws.readyState !== WebSocket.OPEN) {
+      ws.close();
+      ws = null;
+      updateBridgeUI(false);
+      logSerial(
+        '[BRIDGE ERROR] Sin respuesta del bridge.\n\n' +
+        '  Asegúrate de ejecutar en tu PC (y dejarlo abierto):\n' +
+        '    pip install pyserial websockets\n' +
+        '    python serial_bridge.py\n'
+      );
+    }
+  }, 4000);
+
+  ws.onopen = () => {
+    clearTimeout(timeout);
+    wsConnected = true;
+    updateBridgeUI(true);
+    logSerial('[BRIDGE] Conectado ✓. Obteniendo puertos disponibles…\n');
+    listPorts();
+  };
+
+  ws.onclose = () => {
+    clearTimeout(timeout);
+    wsConnected    = false;
+    serialConnected= false;
+    ws = null;
+    updateBridgeUI(false);
+    updateSerialUI(false);
+    logSerial('[BRIDGE] Desconectado.\n');
+  };
+
+  ws.onerror = () => {
+    // onerror se ejecuta justo antes de onclose; el mensaje informativo
+    // se muestra desde el timeout o desde onclose según el caso
+    updateBridgeUI(false);
+  };
+
+  ws.onmessage = (evt) => {
+    let msg;
+    try { msg = JSON.parse(evt.data); } catch { return; }
+    switch (msg.type) {
+      case 'data':
+        logSerial(msg.text);
+        break;
+      case 'ports':
+        renderPortList(msg.ports);
+        break;
+      case 'connected':
+        serialConnected = true;
+        updateSerialUI(true, msg.port);
+        break;
+      case 'disconnected':
+        serialConnected = false;
+        updateSerialUI(false);
+        break;
+      case 'error':
+        logSerial(`[ERROR] ${msg.text}\n`);
+        break;
+    }
+  };
+}
+
+function bridgeDisconnect() {
+  if (ws) { ws.close(); ws = null; }
+}
+
+// ── Puertos disponibles ───────────────────────────────────────────
+function listPorts() {
+  if (!ws || !wsConnected) {
+    logSerial('[BRIDGE] Conecta primero el bridge.\n'); return;
+  }
+  ws.send(JSON.stringify({ type: 'list_ports' }));
+}
+
+function renderPortList(ports) {
+  const sel = document.getElementById('port-select');
+  if (!ports.length) {
+    sel.innerHTML = '<option value="">Sin puertos detectados</option>';
+  } else {
+    sel.innerHTML = ports.map(
+      p => `<option value="${p.port}">${p.port}${p.desc ? ' – '+p.desc : ''}</option>`
+    ).join('');
+  }
+}
+
+// ── Conexión COM ──────────────────────────────────────────────────
+function serialConnect() {
+  if (!wsConnected) {
+    logSerial('[ERROR] Conecta primero el Serial Bridge.\n');
+    gotoTerminal(); return;
+  }
+  const port = document.getElementById('port-select').value;
+  if (!port) { logSerial('[ERROR] Selecciona un puerto COM.\n'); return; }
+  ws.send(JSON.stringify({ type: 'connect', port }));
+}
+
+function serialDisconnect() {
+  if (ws) ws.send(JSON.stringify({ type: 'disconnect' }));
+}
+
+// ── Envío de comandos ─────────────────────────────────────────────
+function cmd(command) {
+  if (!wsConnected || !serialConnected) {
+    logSerial('[ERROR] Sin conexión serial activa. Conecta el bridge y el puerto COM.\n');
+    gotoTerminal(); return;
+  }
+  ws.send(JSON.stringify({ type: 'cmd', text: command.trim() }));
+}
+
+function confirmCmd(command, question) {
+  if (confirm(question)) cmd(command);
+}
+
+function sendManualCmd() {
+  const inp = document.getElementById('terminal-cmd');
+  const txt = inp.value.trim();
+  if (txt) { cmd(txt); inp.value = ''; }
+}
+
+// ── Terminal ──────────────────────────────────────────────────────
+function logSerial(text) {
+  const t = document.getElementById('serial-terminal');
+  t.textContent += text;
+  t.scrollTop = t.scrollHeight;
+}
+function clearTerminal() {
+  document.getElementById('serial-terminal').textContent = '';
+}
+function gotoTerminal() {
+  // El terminal ahora es siempre visible en la pestaña Configuración
+  switchToConfig();
+}
+
+// ── Actualización de UI ───────────────────────────────────────────
+function updateBridgeUI(connected) {
+  document.getElementById('bridge-dot').className =
+    'serial-dot' + (connected ? ' connected' : '');
+  document.getElementById('bridge-status-text').textContent =
+    connected ? 'Bridge conectado · localhost:8765' : 'Bridge desconectado';
+  document.getElementById('btn-bridge-connect').style.display    = connected ? 'none' : 'flex';
+  document.getElementById('btn-bridge-disconnect').style.display = connected ? 'flex' : 'none';
+}
+
+function updateSerialUI(connected, port) {
+  document.getElementById('serial-dot').className =
+    'serial-dot' + (connected ? ' connected' : '');
+  document.getElementById('serial-status-text').textContent =
+    connected ? `Conectado · ${port||''} · 115200 8N1` : 'Sin conexión COM';
+  document.getElementById('btn-connect').style.display    = connected ? 'none' : 'flex';
+  document.getElementById('btn-disconnect').style.display = connected ? 'flex' : 'none';
+}
+
+
+// ===========================================================================
+//  MAPA — Multi-dispositivo con Mapbox GL JS
+//  Cada dispositivo tiene su propio color de ruta
+//  GPS = puntos solidos, LBS = puntos con anillo de precision
+// ===========================================================================
+
+// Paleta de colores por dispositivo (ruta, GPS, LBS)
+var MAP_COLORS = [
+  { route:'#2563EB', gps:'#1D4ED8', lbs:'#60A5FA', name:'Azul'    },
+  { route:'#16A34A', gps:'#15803D', lbs:'#4ADE80', name:'Verde'   },
+  { route:'#DC2626', gps:'#B91C1C', lbs:'#F87171', name:'Rojo'    },
+  { route:'#9333EA', gps:'#7E22CE', lbs:'#C084FC', name:'Purpura' },
+  { route:'#D97706', gps:'#B45309', lbs:'#FCD34D', name:'Ambar'   },
+  { route:'#0891B2', gps:'#0E7490', lbs:'#67E8F9', name:'Cian'    },
+  { route:'#BE185D', gps:'#9D174D', lbs:'#F9A8D4', name:'Rosa'    },
+  { route:'#65A30D', gps:'#4D7C0F', lbs:'#BEF264', name:'Lima'    },
+];
+
+var mapboxMap       = null;
+var mapLoaded       = false;
+var mapboxToken     = localStorage.getItem('dp_mapbox_token') || '';
+var _mapDataCache   = {};    // { imei: [points] }
+var _mapSelectedIMEIs = [];  // IMEIs actualmente seleccionados en el selector
+
+// Carga Mapbox GL JS dinamicamente (solo cuando se abre el mapa)
+function ensureMapboxLoaded(cb) {
+  if (window.mapboxgl) { cb(); return; }
+  var cssEl = document.getElementById('mapbox-css');
+  if (cssEl) { cssEl.setAttribute('href', cssEl.dataset.src); cssEl.removeAttribute('disabled'); }
+  var s  = document.createElement('script');
+  s.src  = 'https://api.mapbox.com/mapbox-gl-js/v3.3.0/mapbox-gl.js';
+  s.onload = function() { cb(); };
+  document.head.appendChild(s);
+}
+
+// --------------------------------------------------------------------------
+//  SELECTOR DE DISPOSITIVOS
+// --------------------------------------------------------------------------
+function buildMapDeviceSelector() {
+  var sel = document.getElementById('map-device-selector');
+  if (!sel) return;
+  if (!devicesAll || !devicesAll.length) {
+    sel.innerHTML = '<div style="font-size:12px;color:#8099B3">Sin dispositivos registrados</div>';
+    return;
+  }
+
+  // Filter by client profile IMEIs if available
+  var profile   = window._dpProfile;
+  var allowedIMEIs = profile && profile.imeis && profile.imeis.length ? profile.imeis : null;
+  var devices   = allowedIMEIs
+    ? devicesAll.filter(function(d){ return allowedIMEIs.indexOf(d.imei) >= 0; })
+    : devicesAll;
+
+  if (!devices.length) {
+    sel.innerHTML = '<div style="font-size:12px;color:#8099B3">No hay dispositivos asignados a este cliente</div>';
+    return;
+  }
+
+  sel.innerHTML = '';
+  devices.forEach(function(dev, idx) {
+    var col     = MAP_COLORS[idx % MAP_COLORS.length];
+    var isOnline = dev.is_online;
+    var chip    = document.createElement('div');
+    chip.id     = 'map-chip-' + dev.imei;
+    chip.dataset.imei = dev.imei;
+    chip.dataset.colorIdx = idx;
+    chip.style.cssText = [
+      'display:flex;align-items:center;gap:8px',
+      'padding:7px 12px',
+      'border-radius:9px',
+      'border:2px solid #D1DCE8',
+      'background:#F8FAFC',
+      'cursor:pointer',
+      'user-select:none',
+      'transition:all .2s',
+      'font-size:12px',
+    ].join(';');
+
+    var dot = '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:' +
+      (isOnline ? '#16A34A' : '#94A3B8') + ';flex-shrink:0"></span>';
+    var colorDot = '<span class="map-chip-color" style="display:inline-block;width:12px;height:12px;' +
+      'border-radius:3px;background:' + col.route + ';flex-shrink:0;opacity:.3;transition:opacity .2s"></span>';
+    var imeiShort = dev.imei.length > 10 ? '...' + dev.imei.slice(-8) : dev.imei;
+
+    chip.innerHTML = colorDot + dot + '<span style="font-family:JetBrains Mono,monospace;color:#1A2B3C;font-weight:600">' +
+      imeiShort + '</span>';
+    chip.title = 'IMEI: ' + dev.imei + ' | ' + (isOnline ? 'Online' : 'Offline');
+
+    chip.addEventListener('click', function() { toggleMapDevice(dev.imei, chip, col); });
+    sel.appendChild(chip);
+  });
+
+  // Pre-select current device if any
+  if (selectedIMEI) {
+    var chipEl = document.getElementById('map-chip-' + selectedIMEI);
+    if (chipEl) {
+      var idx2 = parseInt(chipEl.dataset.colorIdx);
+      toggleMapDevice(selectedIMEI, chipEl, MAP_COLORS[idx2 % MAP_COLORS.length]);
+    }
+  }
+}
+
+function toggleMapDevice(imei, chipEl, col) {
+  var idx = _mapSelectedIMEIs.indexOf(imei);
+  if (idx >= 0) {
+    // Deselect
+    _mapSelectedIMEIs.splice(idx, 1);
+    chipEl.style.borderColor = '#D1DCE8';
+    chipEl.style.background  = '#F8FAFC';
+    chipEl.querySelector('.map-chip-color').style.opacity = '.3';
+    chipEl.style.boxShadow = '';
+  } else {
+    // Select
+    _mapSelectedIMEIs.push(imei);
+    chipEl.style.borderColor = col.route;
+    chipEl.style.background  = hexToRgba(col.route, 0.06);
+    chipEl.querySelector('.map-chip-color').style.opacity = '1';
+    chipEl.style.boxShadow = '0 2px 8px ' + hexToRgba(col.route, 0.25);
+  }
+  updateMapLegend();
+}
+
+function mapSelectAll(select) {
+  var chips = document.querySelectorAll('#map-device-selector [data-imei]');
+  _mapSelectedIMEIs = [];
+  chips.forEach(function(chip) {
+    var imei = chip.dataset.imei;
+    var idx  = parseInt(chip.dataset.colorIdx);
+    var col  = MAP_COLORS[idx % MAP_COLORS.length];
+    if (select) {
+      _mapSelectedIMEIs.push(imei);
+      chip.style.borderColor = col.route;
+      chip.style.background  = hexToRgba(col.route, 0.06);
+      chip.querySelector('.map-chip-color').style.opacity = '1';
+      chip.style.boxShadow = '0 2px 8px ' + hexToRgba(col.route, 0.25);
+    } else {
+      chip.style.borderColor = '#D1DCE8';
+      chip.style.background  = '#F8FAFC';
+      chip.querySelector('.map-chip-color').style.opacity = '.3';
+      chip.style.boxShadow = '';
+    }
+  });
+  updateMapLegend();
+}
+
+function updateMapLegend() {
+  var legEl = document.getElementById('map-legend-devices');
+  if (!legEl) return;
+  legEl.innerHTML = '';
+  _mapSelectedIMEIs.forEach(function(imei) {
+    var chip = document.getElementById('map-chip-' + imei);
+    if (!chip) return;
+    var idx = parseInt(chip.dataset.colorIdx);
+    var col = MAP_COLORS[idx % MAP_COLORS.length];
+    var short = imei.length > 8 ? '...' + imei.slice(-6) : imei;
+    legEl.innerHTML += '<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:#4A6080">' +
+      '<span style="display:inline-block;width:24px;height:3px;background:' + col.route + ';border-radius:2px"></span>' +
+      '<span style="font-family:JetBrains Mono,monospace">' + short + '</span></div>';
+  });
+}
+
+function hexToRgba(hex, a) {
+  var num = parseInt(hex.replace('#',''), 16);
+  return 'rgba(' + ((num>>16)&255) + ',' + ((num>>8)&255) + ',' + (num&255) + ',' + a + ')';
+}
+
+// --------------------------------------------------------------------------
+//  INICIALIZAR MAPA
+// --------------------------------------------------------------------------
+function initMap() {
+  document.getElementById('mapbox-token-notice').style.display = 'block';
+  var _curEl = document.getElementById('mapbox-token-current');
+  if (_curEl && mapboxToken) {
+    _curEl.textContent = 'Token activo: ' + mapboxToken.substring(0,12) + '...' + mapboxToken.slice(-6);
+    _curEl.style.color = '#16A34A';
+  }
+  if (!mapboxToken) {
+    document.getElementById('map-loading').innerHTML =
+      '<div style="text-align:center;color:#92400E">' +
+      '<div style="font-size:28px;margin-bottom:8px">&#128204;</div>' +
+      'Introduce tu token de Mapbox arriba</div>';
+    return;
+  }
+
+  ensureMapboxLoaded(function() {
+    if (mapboxMap) return;
+    window.mapboxgl.accessToken = mapboxToken;
+    try {
+      mapboxMap = new window.mapboxgl.Map({
+        container: 'map',
+        style:     'mapbox://styles/mapbox/streets-v12',
+        center:    [-3.7038, 40.4168],
+        zoom:      5,
+      });
+      mapboxMap.addControl(new window.mapboxgl.NavigationControl(), 'top-right');
+      mapboxMap.addControl(new window.mapboxgl.FullscreenControl(),  'top-right');
+      mapboxMap.on('load', function() {
+        mapLoaded = true;
+        document.getElementById('map-loading').style.display = 'none';
+        // If data was loaded before map was ready, render it now
+        if (Object.keys(_mapDataCache).length) {
+          renderAllRoutes(_mapDataCache);
+        }
+      });
+      mapboxMap.on('error', function(e) {
+        document.getElementById('map-loading').style.display = 'flex';
+        document.getElementById('map-loading').innerHTML =
+          '<div style="text-align:center;color:#C0392B">Error Mapbox: ' + e.error.message +
+          '<br><small>Comprueba el token en localStorage.</small></div>';
+      });
+    } catch(e) {
+      document.getElementById('map-loading').innerHTML =
+        '<div style="text-align:center;color:#C0392B">Error: ' + e.message + '</div>';
+    }
+  });
+}
+
+function saveMapboxToken() {
+  var t = document.getElementById('mapbox-token-input').value.trim();
+  if (!t) return;
+  mapboxToken = t;
+  localStorage.setItem('dp_mapbox_token', t);
+  mapboxMap = null; mapLoaded = false;
+  _mapDataCache = {};
+  document.getElementById('map-loading').style.display = 'flex';
+  document.getElementById('map-loading').innerHTML =
+    '<div style="text-align:center;color:#4A6080">Cargando mapa...</div>';
+  initMap();
+}
+
+// --------------------------------------------------------------------------
+//  CARGA DE DATOS Y RENDERIZADO
+// --------------------------------------------------------------------------
+function loadMap() {
+  if (IS_FILE) {
+    document.getElementById('map-loading').style.display = 'flex';
+    document.getElementById('map-loading').innerHTML =
+      '<div style="text-align:center;color:#92400E">Modo local: los datos del mapa requieren Flask activo.</div>';
+    initMap();
+    return;
+  }
+
+  if (!_mapSelectedIMEIs.length) {
+    alert('Selecciona al menos un dispositivo en el selector de arriba');
+    return;
+  }
+
+  var start = document.getElementById('map-start').value;
+  var end   = document.getElementById('map-end').value;
+
+  document.getElementById('map-loading').style.display = 'flex';
+  document.getElementById('map-loading').innerHTML =
+    '<div style="text-align:center;color:#4A6080">' +
+    '<div style="font-size:28px;margin-bottom:8px">&#128204;</div>' +
+    'Cargando ' + _mapSelectedIMEIs.length + ' dispositivo' +
+    (_mapSelectedIMEIs.length>1?'s':'') + '...</div>';
+
+  _mapDataCache = {};
+  var promises  = _mapSelectedIMEIs.map(function(imei) {
+    var url = '/api/device/' + imei + '/positions?limit=2000';
+    if (start) url += '&start_date=' + start;
+    if (end)   url += '&end_date='   + end;
+    return fetch(url)
+      .then(function(r) { return r.json(); })
+      .then(function(pts) { _mapDataCache[imei] = pts; })
+      .catch(function(e) {
+        console.warn('Map fetch error for ' + imei + ':', e);
+        _mapDataCache[imei] = [];
+      });
+  });
+
+  Promise.all(promises).then(function() {
+    updateMapStats(_mapDataCache);
+    if (!mapboxToken) { initMap(); return; }
+    if (!mapLoaded)   { initMap(); return; }
+    renderAllRoutes(_mapDataCache);
+  });
+}
+
+// --------------------------------------------------------------------------
+//  RENDERIZADO MULTI-DISPOSITIVO
+// --------------------------------------------------------------------------
+function renderAllRoutes(dataByIMEI) {
+  if (!mapboxMap || !mapLoaded) return;
+
+  // Clear all existing device layers/sources
+  var existing = mapboxMap.getStyle().layers || [];
+  existing.forEach(function(layer) {
+    if (layer.id.startsWith('dp-')) {
+      if (mapboxMap.getLayer(layer.id))   mapboxMap.removeLayer(layer.id);
+    }
+  });
+  var sources = Object.keys(mapboxMap.getStyle().sources || {});
+  sources.forEach(function(src) {
+    if (src.startsWith('dp-') && mapboxMap.getSource(src)) mapboxMap.removeSource(src);
+  });
+
+  var totalPoints = 0;
+  var allCoords   = [];
+
+  _mapSelectedIMEIs.forEach(function(imei, devIdx) {
+    var pts = dataByIMEI[imei] || [];
+    if (!pts.length) return;
+    var col    = MAP_COLORS[devIdx % MAP_COLORS.length];
+    var prefix = 'dp-' + imei.slice(-6) + '-';
+    totalPoints += pts.length;
+
+    var coords  = pts.map(function(p){ return [p.lon, p.lat]; });
+    allCoords   = allCoords.concat(coords);
+
+    var gps_pts = pts.filter(function(p){ return p.type === 'gps'; });
+    var lbs_pts = pts.filter(function(p){ return p.type === 'lbs'; });
+
+    // Route line
+    mapboxMap.addSource(prefix + 'route', { type:'geojson', data:{
+      type:'Feature', geometry:{ type:'LineString', coordinates:coords }
+    }});
+    mapboxMap.addLayer({
+      id: prefix+'route', type:'line', source: prefix+'route',
+      paint:{
+        'line-color': col.route,
+        'line-width': 2.5,
+        'line-opacity': 0.75,
+      }
+    });
+
+    // GPS points
+    if (gps_pts.length) {
+      mapboxMap.addSource(prefix+'gps', { type:'geojson', data:{
+        type:'FeatureCollection',
+        features: gps_pts.map(function(p) { return {
+          type:'Feature',
+          geometry:{ type:'Point', coordinates:[p.lon,p.lat] },
+          properties:{
+            ts:p.ts, speed:p.speed||0, alt:p.altitude||0,
+            sats:p.satellites||0, imei:imei,
+            imei_short: imei.length>8?'...'+imei.slice(-6):imei
+          }
+        };})
+      }});
+      mapboxMap.addLayer({
+        id: prefix+'gps', type:'circle', source: prefix+'gps',
+        paint:{
+          'circle-radius': 5,
+          'circle-color':  col.gps,
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.9,
+        }
+      });
+      addMapTooltip(prefix+'gps', function(p) {
+        return buildTooltip(p, col.gps, 'GPS', [
+          ['IMEI', '<span style="font-family:monospace">' + p.imei_short + '</span>'],
+          ['Velocidad', (p.speed||0).toFixed(1) + ' km/h'],
+          ['Altitud',   (p.alt||0).toFixed(0) + ' m'],
+          ['Satelites', p.sats||0],
+        ]);
+      });
+    }
+
+    // LBS points (with accuracy ring)
+    if (lbs_pts.length) {
+      mapboxMap.addSource(prefix+'lbs', { type:'geojson', data:{
+        type:'FeatureCollection',
+        features: lbs_pts.map(function(p) { return {
+          type:'Feature',
+          geometry:{ type:'Point', coordinates:[p.lon,p.lat] },
+          properties:{
+            ts:p.ts, acc:p.accuracy||2000,
+            cell:(p.mcc||'?')+'/'+(p.mnc||'?')+'/'+(p.lac||'?')+'/'+(p.cell_id||'?'),
+            imei:imei,
+            imei_short: imei.length>8?'...'+imei.slice(-6):imei
+          }
+        };})
+      }});
+      // Outer ring (accuracy indicator)
+      mapboxMap.addLayer({
+        id: prefix+'lbs-ring', type:'circle', source: prefix+'lbs',
+        paint:{
+          'circle-radius': 10,
+          'circle-color':  'transparent',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': col.lbs,
+          'circle-stroke-opacity': 0.5,
+        }
+      });
+      // Inner dot
+      mapboxMap.addLayer({
+        id: prefix+'lbs', type:'circle', source: prefix+'lbs',
+        paint:{
+          'circle-radius': 6,
+          'circle-color':  col.lbs,
+          'circle-stroke-width': 1.5,
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.85,
+        }
+      });
+      addMapTooltip(prefix+'lbs', function(p) {
+        return buildTooltip(p, col.lbs, 'LBS / BTS', [
+          ['IMEI', '<span style="font-family:monospace">' + p.imei_short + '</span>'],
+          ['Celda', p.cell],
+          ['Precision', '~' + Math.round((p.acc||2000)/100)/10 + ' km'],
+        ]);
+      });
+    }
+  });
+
+  // Fit to all routes
+  if (allCoords.length > 1) {
+    var bounds = allCoords.reduce(function(b, c) {
+      return [[Math.min(b[0][0],c[0]),Math.min(b[0][1],c[1])],
+              [Math.max(b[1][0],c[0]),Math.max(b[1][1],c[1])]];
+    }, [[allCoords[0][0],allCoords[0][1]],[allCoords[0][0],allCoords[0][1]]]);
+    mapboxMap.fitBounds(bounds, { padding:60, maxZoom:16, duration:800 });
+  } else if (allCoords.length === 1) {
+    mapboxMap.flyTo({ center:allCoords[0], zoom:13 });
+  }
+
+  // Update count
+  document.getElementById('map-point-count').textContent =
+    totalPoints + ' punto' + (totalPoints!==1?'s':'') + ' en ' + _mapSelectedIMEIs.length +
+    ' dispositivo' + (_mapSelectedIMEIs.length!==1?'s':'');
+
+  document.getElementById('map-loading').style.display = 'none';
+}
+
+function buildTooltip(p, color, type, rows) {
+  var d = new Date(p.ts);
+  var ts = d.toLocaleDateString('es-ES') + ' ' + d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+  var html = '<div style="font-family:Inter,sans-serif;font-size:12px;min-width:180px">' +
+    '<div style="font-weight:700;color:'+color+';margin-bottom:6px">&#9679; '+type+'</div>' +
+    '<div style="color:#64748B;margin-bottom:6px;font-size:11px">'+ts+'</div>';
+  rows.forEach(function(r) {
+    html += '<div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:2px">' +
+      '<span style="color:#94A3B8">'+r[0]+':</span><b>'+r[1]+'</b></div>';
+  });
+  return html + '</div>';
+}
+
+function addMapTooltip(layerId, getHtml) {
+  var popup = new window.mapboxgl.Popup({
+    closeButton:false, closeOnClick:false, offset:10,
+    className:'dp-map-popup'
+  });
+  mapboxMap.on('mouseenter', layerId, function(e) {
+    mapboxMap.getCanvas().style.cursor = 'pointer';
+    var p = e.features[0].properties;
+    popup.setLngLat(e.features[0].geometry.coordinates).setHTML(getHtml(p)).addTo(mapboxMap);
+  });
+  mapboxMap.on('mouseleave', layerId, function() {
+    mapboxMap.getCanvas().style.cursor = '';
+    popup.remove();
+  });
+}
+
+function centerMap() {
+  var allCoords = [];
+  _mapSelectedIMEIs.forEach(function(imei) {
+    var pts = _mapDataCache[imei] || [];
+    pts.forEach(function(p){ allCoords.push([p.lon,p.lat]); });
+  });
+  if (!allCoords.length || !mapboxMap) return;
+  var bounds = allCoords.reduce(function(b,c){
+    return [[Math.min(b[0][0],c[0]),Math.min(b[0][1],c[1])],
+            [Math.max(b[1][0],c[0]),Math.max(b[1][1],c[1])]];
+  }, [[allCoords[0][0],allCoords[0][1]],[allCoords[0][0],allCoords[0][1]]]);
+  mapboxMap.fitBounds(bounds, { padding:60 });
+}
+
+// --------------------------------------------------------------------------
+//  ESTADISTICAS POR DISPOSITIVO
+// --------------------------------------------------------------------------
+function updateMapStats(dataByIMEI) {
+  var wrap = document.getElementById('map-stats-wrap');
+  var grid = document.getElementById('map-stats-grid');
+  if (!wrap || !grid) return;
+
+  var hasData = false;
+  var html = '';
+
+  _mapSelectedIMEIs.forEach(function(imei, devIdx) {
+    var pts  = dataByIMEI[imei] || [];
+    if (!pts.length) return;
+    hasData = true;
+    var col  = MAP_COLORS[devIdx % MAP_COLORS.length];
+    var gps  = pts.filter(function(p){ return p.type==='gps'; });
+    var lbs  = pts.filter(function(p){ return p.type==='lbs'; });
+    var maxSpeed = Math.max.apply(null, pts.map(function(p){ return p.speed||0; }));
+    var fmtDate = function(ts) {
+      var d = new Date(ts);
+      return d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit',year:'2-digit'}) + ' ' +
+             d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    };
+    var short = imei.length > 10 ? '...' + imei.slice(-8) : imei;
+
+    html += '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;' +
+      'background:#F8FAFC;border:1.5px solid #E2E8F0;border-radius:10px;' +
+      'border-left:4px solid ' + col.route + ';flex-wrap:wrap">' +
+      '<div style="font-family:JetBrains Mono,monospace;font-size:12px;font-weight:700;color:#1A2B3C;min-width:100px">' + short + '</div>' +
+      _statChip('GPS', gps.length, col.gps) +
+      _statChip('LBS', lbs.length, col.lbs) +
+      _statChip('V.max', maxSpeed.toFixed(1)+' km/h', '#475569') +
+      (pts.length>0 ? _statChip('Inicio', fmtDate(pts[0].ts), '#475569') : '') +
+      (pts.length>0 ? _statChip('Fin',    fmtDate(pts[pts.length-1].ts), '#475569') : '') +
+      '</div>';
+  });
+
+  wrap.style.display = hasData ? 'block' : 'none';
+  grid.innerHTML = html;
+}
+
+function _statChip(label, val, color) {
+  return '<div style="text-align:center;min-width:80px">' +
+    '<div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#94A3B8;margin-bottom:2px">' + label + '</div>' +
+    '<div style="font-size:13px;font-weight:700;color:' + color + '">' + val + '</div>' +
+    '</div>';
+}
+
+// --------------------------------------------------------------------------
+//  HOOKS DE CICLO DE VIDA
+// --------------------------------------------------------------------------
+
+// Rebuild device selector when devices list is refreshed
+var _origRenderDevices = typeof renderDevices === 'function' ? renderDevices : null;
+if (_origRenderDevices) {
+  renderDevices = function(devices) {
+    _origRenderDevices(devices);
+    // Rebuild map selector whenever device list updates
+    if (document.getElementById('pane-map') &&
+        document.getElementById('pane-map').classList.contains('active')) {
+      buildMapDeviceSelector();
+    }
+  };
+}
+
+// Init map when tab is switched to 'map'
+var _origSwitchTab2 = switchTab;
+switchTab = function(btnEl, tabName) {
+  _origSwitchTab2(btnEl, tabName);
+  if (tabName === 'map') {
+    buildMapDeviceSelector();
+    if (!mapboxMap) setTimeout(function() { initMap(); }, 100);
+  }
+};
+
+// Default date range
+(function() {
+  var now  = new Date();
+  var week = new Date(now); week.setDate(week.getDate()-7);
+  var fmt  = function(d){ return d.toISOString().split('T')[0]; };
+  var ms   = document.getElementById('map-start');
+  var me   = document.getElementById('map-end');
+  if (ms) ms.value = fmt(week);
+  if (me) me.value = fmt(now);
+})();
+</script>
+</body>
+</html>
